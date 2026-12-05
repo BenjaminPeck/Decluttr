@@ -147,7 +147,7 @@ public class UninstallPlannerTests
     }
 
     [Fact]
-    public void StoreAppsAreRemovedForThisUserOnly()
+    public void StoreAppsAreRemovedForEveryAccountEvenWhenOnlyProvisioned()
     {
         var item = new InstalledItem
         {
@@ -158,10 +158,12 @@ public class UninstallPlannerTests
         };
 
         UninstallPlan plan = Ok(Planner().Plan(item));
-        Assert.Equal((UninstallKind.StorePackage, "Spotify_1.0_x64__x"), (plan.Kind, plan.PackageFullName));
+        Assert.Equal((UninstallKind.StorePackage, "Spotify_1.0_x64__x", "Spotify_x"), (plan.Kind, plan.PackageFullName, plan.PackageFamilyName));
+        Assert.Contains("every account", plan.Description);
+        Assert.Contains("every account", plan.DisplayCommand);
 
-        var provisionedOnly = item with { Store = item.Store with { IsInstalledForUser = false } };
-        Assert.NotNull(Planner().Plan(provisionedOnly).NotPossibleReason);
+        var provisionedOnly = item with { Store = item.Store with { IsInstalledForUser = false, IsProvisioned = true } };
+        Assert.Equal(UninstallKind.StorePackage, Ok(Planner().Plan(provisionedOnly)).Kind);
     }
 
     [Fact]

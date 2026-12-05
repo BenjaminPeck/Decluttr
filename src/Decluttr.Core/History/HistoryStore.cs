@@ -85,7 +85,7 @@ public sealed record HistoryEntry
             Name = r.Leftover.Path,
             Detail = r.Leftover.ItemName,
             Outcome = r.Message,
-            Succeeded = r.State is RemovalState.Deleted or RemovalState.AlreadyGone,
+            Succeeded = r.State is RemovalState.Deleted or RemovalState.AlreadyGone or RemovalState.Finishing,
             Bytes = r.FreedBytes > 0 ? r.FreedBytes : null,
         }).ToList();
 

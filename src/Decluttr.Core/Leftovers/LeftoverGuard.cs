@@ -22,12 +22,14 @@ public sealed partial class LeftoverGuard
     private readonly IReadOnlyList<string> _folderRoots;
     private readonly IReadOnlyList<string> _shortcutRoots;
     private readonly string _packages;
+    private readonly string _windowsApps;
 
     public LeftoverGuard(ScanEnvironment environment)
     {
         _environment = environment;
         _protected = new ProtectedFolders(environment);
         _packages = PathUtil.Normalize(Path.Combine(environment.LocalAppData, "Packages"));
+        _windowsApps = PathUtil.Normalize(Path.Combine(environment.ProgramFiles, "WindowsApps"));
         _shortcutRoots = new[] { environment.StartMenuPrograms, environment.CommonStartMenuPrograms, environment.Desktop, environment.CommonDesktop }
             .Select(PathUtil.Normalize)
             .ToList();
@@ -61,8 +63,31 @@ public sealed partial class LeftoverGuard
         LeftoverKind.Shortcut => CheckShortcut(leftover.Path),
         LeftoverKind.RegistryKey => leftover.Registry is { } r ? CheckSoftwareKey(r) : "No registry location.",
         LeftoverKind.UninstallEntry => leftover.Registry is { } u ? CheckUninstallEntry(u) : "No registry location.",
+        LeftoverKind.StorePackage => CheckStorePackage(leftover.Path, leftover.PackageFullName),
         _ => "Unknown kind of leftover.",
     };
+
+    /// <summary>A Store package folder: directly inside WindowsApps and named exactly as its package.</summary>
+    public string? CheckStorePackage(string path, string? packageFullName)
+    {
+        if (CheckLocalPath(path) is string problem)
+        {
+            return problem;
+        }
+
+        string normalized = PathUtil.Normalize(path);
+        if (!PathUtil.AreSame(Path.GetDirectoryName(normalized) ?? string.Empty, _windowsApps))
+        {
+            return "It's not a package folder directly inside WindowsApps.";
+        }
+
+        string leaf = Path.GetFileName(normalized);
+        return packageFullName is not null
+            && leaf.Equals(packageFullName, StringComparison.OrdinalIgnoreCase)
+            && Uninstall.StorePackageRemover.IsPackageFullName(packageFullName)
+                ? null
+                : "Its name isn't a Store package's name.";
+    }
 
     public string? CheckFolder(string path)
     {
@@ -79,6 +104,11 @@ public sealed partial class LeftoverGuard
         if (root is null)
         {
             return "It's not inside Program Files, ProgramData, AppData or the Start menu.";
+        }
+
+        if (PathUtil.IsSameOrUnder(path, _windowsApps))
+        {
+            return "Windows manages WindowsApps. Decluttr removes these files by removing the app's package instead.";
         }
 
         if (PathUtil.AreSame(root, _packages) && !PathUtil.AreSame(Path.GetDirectoryName(PathUtil.Normalize(path)) ?? string.Empty, _packages))

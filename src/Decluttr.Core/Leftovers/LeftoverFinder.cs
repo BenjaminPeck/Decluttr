@@ -143,8 +143,7 @@ public sealed class LeftoverFinder
         string? installFolder = InstallFolder(item);
         if (installFolder is not null && _fileSystem.Directory.Exists(installFolder))
         {
-            Leftover folder = Make(LeftoverKind.Folder, installFolder, "What's left of its install folder.", LeftoverConfidence.High);
-            yield return folder with { KeepReason = _guard.Check(folder) };
+            yield return InstallFolderLeftover(installFolder, Make);
         }
 
         if (item.Store?.PackageFamilyName is string family)
@@ -259,6 +258,26 @@ public sealed class LeftoverFinder
         }
     }
 
+    /// <summary>
+    /// The install folder. A Store package's folder in WindowsApps is removed through its package,
+    /// so Windows deletes it; anything else in WindowsApps is left to Windows.
+    /// </summary>
+    private Leftover InstallFolderLeftover(string installFolder, Func<LeftoverKind, string, string, LeftoverConfidence, RegistryLocation?, Leftover> make)
+    {
+        string leaf = Path.GetFileName(PathUtil.Normalize(installFolder));
+        string windowsApps = Path.Combine(_environment.ProgramFiles, "WindowsApps");
+        if (PathUtil.IsStrictlyUnder(installFolder, windowsApps) && Uninstall.StorePackageRemover.IsPackageFullName(leaf))
+        {
+            Leftover package = make(LeftoverKind.StorePackage, installFolder,
+                "Its package files. Windows keeps them until the app is removed for every account, then deletes them itself.",
+                LeftoverConfidence.High, null) with { PackageFullName = leaf };
+            return package with { KeepReason = _guard.Check(package) };
+        }
+
+        Leftover folder = make(LeftoverKind.Folder, installFolder, "What's left of its install folder.", LeftoverConfidence.High, null);
+        return folder with { KeepReason = _guard.Check(folder) };
+    }
+
     private string? KeepReason(Leftover leftover, IReadOnlyList<InstalledItem> others, IReadOnlyList<(string Shortcut, string? Target)> shortcutIndex, IReadOnlySet<string> candidatePaths)
     {
         if (IsLink(leftover))
@@ -274,6 +293,14 @@ public sealed class LeftoverFinder
     {
         switch (leftover.Kind)
         {
+            case LeftoverKind.StorePackage:
+            {
+                string? family = leftover.PackageFullName is { } name ? Uninstall.StorePackageRemover.FamilyOf(name) : null;
+                InstalledItem? user = others.FirstOrDefault(o => family is not null
+                    && string.Equals(o.Store?.PackageFamilyName, family, StringComparison.OrdinalIgnoreCase));
+                return user is null ? null : $"Still installed: {user.Name} uses this package. Uninstall it from the list instead.";
+            }
+
             case LeftoverKind.Folder:
             {
                 string leaf = Path.GetFileName(PathUtil.Normalize(leftover.Path));
@@ -497,14 +524,14 @@ public sealed class LeftoverFinder
 
     private long? Measure(Leftover leftover, CancellationToken cancellationToken) => leftover.Kind switch
     {
-        LeftoverKind.Folder when !IsLink(leftover) => _measurer.MeasureFolder(leftover.Path, [], cancellationToken).Bytes,
+        LeftoverKind.Folder or LeftoverKind.StorePackage when !IsLink(leftover) => _measurer.MeasureFolder(leftover.Path, [], cancellationToken).Bytes,
         LeftoverKind.File or LeftoverKind.Shortcut => _measurer.MeasureFile(leftover.Path).Bytes,
         _ => null,
     };
 
     private static int KindOrder(LeftoverKind kind) => kind switch
     {
-        LeftoverKind.Folder => 0,
+        LeftoverKind.Folder or LeftoverKind.StorePackage => 0,
         LeftoverKind.File => 1,
         LeftoverKind.Shortcut => 2,
         LeftoverKind.UninstallEntry => 3,

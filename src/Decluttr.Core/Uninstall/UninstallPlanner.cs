@@ -11,7 +11,7 @@ public enum UninstallKind
     /// <summary>Run a program (an uninstaller or a package manager command).</summary>
     Command,
 
-    /// <summary>Remove a Store/MSIX package for the current user through Windows' package manager.</summary>
+    /// <summary>Remove a Store/MSIX package for every account through Windows' package manager.</summary>
     StorePackage,
 }
 
@@ -37,9 +37,12 @@ public sealed record UninstallPlan
     /// <summary>For <see cref="UninstallKind.StorePackage"/>.</summary>
     public string? PackageFullName { get; init; }
 
+    /// <summary>For <see cref="UninstallKind.StorePackage"/>.</summary>
+    public string? PackageFamilyName { get; init; }
+
     /// <summary>What will run, as shown in the confirmation.</summary>
     public string DisplayCommand => Kind == UninstallKind.StorePackage
-        ? "Remove package " + PackageFullName
+        ? "Remove package " + PackageFullName + " for every account"
         : CommandLine.Build(Program!, Arguments);
 }
 
@@ -151,17 +154,15 @@ public sealed partial class UninstallPlanner
             return PlanResult.No("No package information.");
         }
 
-        if (!store.IsInstalledForUser)
-        {
-            return PlanResult.No("Only set up for new user accounts, not installed for you. Decluttr doesn't remove those yet.");
-        }
-
+        // Removed for every account, and no longer added to new ones: removing it for one account
+        // leaves its files in WindowsApps while any other account (or new-account setup) uses it.
         return PlanResult.Ok(new UninstallPlan
         {
             Item = item,
             Kind = UninstallKind.StorePackage,
-            Description = "Removes the app package for your account",
+            Description = "Removes the app for every account on this PC and stops Windows adding it to new ones",
             PackageFullName = store.PackageFullName,
+            PackageFamilyName = store.PackageFamilyName,
         });
     }
 

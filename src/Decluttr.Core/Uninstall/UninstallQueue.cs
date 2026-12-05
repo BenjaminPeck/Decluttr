@@ -184,19 +184,27 @@ public sealed class ScannerInstallChecker : IInstallChecker
 
         IReadOnlyList<InstalledItem> found = await scanner.ScanAsync(cancellationToken).ConfigureAwait(false);
 
-        // A Store app removed for this user can still be listed as provisioned for new users.
-        return found.Any(i => i.Id == item.Id && i.Store?.IsInstalledForUser != false);
+        // Store apps are removed for every account, so any listing (yours, provisioned or another
+        // account's) means it's still there.
+        return found.Any(i => i.Id == item.Id);
     }
 }
 
 /// <summary>Runs plans for real: programs in a job object, Store packages through Windows' package manager.</summary>
 public sealed class UninstallExecutor : IUninstallExecutor
 {
+    private readonly IStorePackageRemoval _store;
+
+    public UninstallExecutor(IStorePackageRemoval store)
+    {
+        _store = store;
+    }
+
     public async Task<int> RunAsync(UninstallPlan plan)
     {
         if (plan.Kind == UninstallKind.StorePackage)
         {
-            await StorePackageRemover.RemoveAsync(plan.PackageFullName!).ConfigureAwait(false);
+            await _store.RemoveEverywhereAsync(plan.PackageFullName!, plan.PackageFamilyName!).ConfigureAwait(false);
             return 0;
         }
 

@@ -57,6 +57,7 @@ public sealed partial class LeftoverRowViewModel : ObservableObject
         LeftoverKind.Folder => "",
         LeftoverKind.File => "",
         LeftoverKind.Shortcut => "",
+        LeftoverKind.StorePackage => "",
         _ => "",
     };
 
@@ -67,6 +68,7 @@ public sealed partial class LeftoverRowViewModel : ObservableObject
         LeftoverKind.Shortcut => "Shortcut",
         LeftoverKind.RegistryKey => "Registry key",
         LeftoverKind.UninstallEntry => "Installed apps entry",
+        LeftoverKind.StorePackage => "Store package (removed through Windows)",
         _ => string.Empty,
     };
 
@@ -77,6 +79,7 @@ public sealed partial class LeftoverRowViewModel : ObservableObject
             RemovalState.Deleted => "Deleted",
             RemovalState.PartlyDeleted => "Partly deleted",
             RemovalState.AlreadyGone => "Already gone",
+            RemovalState.Finishing => "Windows is finishing",
             RemovalState.Kept => "Kept",
             RemovalState.Failed => "Failed",
             _ => Leftover.Confidence == LeftoverConfidence.High ? "Sure" : "Likely",
@@ -92,6 +95,7 @@ public sealed partial class LeftoverRowViewModel : ObservableObject
         RemovalState.PartlyDeleted => "",
         RemovalState.Kept => "",
         RemovalState.Failed => "",
+        RemovalState.Finishing => "",
         _ => string.Empty,
     };
 
@@ -237,7 +241,7 @@ public sealed partial class LeftoverReviewViewModel : ObservableObject
             IReadOnlyList<RemovalResult> results = await _remover.RemoveAsync(approved, l => _finder.Recheck(l, installed, approved), progress);
             long freed = results.Sum(r => r.FreedBytes);
             int problems = results.Count(r => r.State is RemovalState.Failed or RemovalState.PartlyDeleted or RemovalState.Kept);
-            AnythingDeleted = results.Any(r => r.State is RemovalState.Deleted or RemovalState.PartlyDeleted);
+            AnythingDeleted = results.Any(r => r.State is RemovalState.Deleted or RemovalState.PartlyDeleted or RemovalState.Finishing);
             bool saved = _history.Append(HistoryEntry.FromRemoval(results, restorePoint, DateTimeOffset.Now));
             Summary = $"Freed {ByteSize.Format(freed)}."
                 + (problems > 0 ? $" {problems} item(s) need a look." : string.Empty)

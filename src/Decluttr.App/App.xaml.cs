@@ -73,8 +73,9 @@ public partial class App : Application
         var env = ScanEnvironment.FromCurrentProcess();
         Scanners scanners = CreateScanners(fs, env);
 
+        var storePackages = new StorePackageRemover();
         var queue = new UninstallQueue(
-            new UninstallExecutor(),
+            new UninstallExecutor(storePackages),
             new ScannerInstallChecker(scanners.BySource),
             Protection,
             Log);
@@ -83,7 +84,7 @@ public partial class App : Application
         var guard = new LeftoverGuard(env);
         var leftovers = new LeftoverReviewViewModel(
             new LeftoverFinder(fs, registry, new ShellShortcutReader(), env, guard),
-            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory),
+            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory, store: storePackages),
             History);
 
         return new AppsViewModel(

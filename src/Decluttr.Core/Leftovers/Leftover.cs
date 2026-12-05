@@ -18,6 +18,12 @@ public enum LeftoverKind
 
     /// <summary>An uninstall entry in the registry that no longer has an app behind it.</summary>
     UninstallEntry,
+
+    /// <summary>
+    /// A Store package's files in WindowsApps. Never deleted directly: Windows removes the package
+    /// for every account and deletes the folder itself.
+    /// </summary>
+    StorePackage,
 }
 
 public enum LeftoverConfidence
@@ -67,6 +73,9 @@ public sealed record Leftover
 
     /// <summary>Set for registry kinds.</summary>
     public RegistryLocation? Registry { get; init; }
+
+    /// <summary>Set for <see cref="LeftoverKind.StorePackage"/>: the package the folder holds.</summary>
+    public string? PackageFullName { get; init; }
 
     /// <summary>Measured size of a file or folder (links not counted).</summary>
     public long? SizeBytes { get; init; }

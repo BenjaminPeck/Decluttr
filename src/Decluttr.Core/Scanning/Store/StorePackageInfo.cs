@@ -43,4 +43,10 @@ public interface IStorePackageSource
 
     /// <summary>Packages provisioned for all new users. Needs admin; returns empty if not allowed.</summary>
     IReadOnlyList<StorePackageInfo> GetProvisionedPackages();
+
+    /// <summary>
+    /// Every package on the PC, for any account or none (Windows can keep a package's files after
+    /// the last account removes it). Needs admin; returns empty if not allowed.
+    /// </summary>
+    IReadOnlyList<StorePackageInfo> GetAllPackages() => [];
 }

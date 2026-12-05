@@ -26,6 +26,18 @@ public sealed class WindowsStorePackageSource : IStorePackageSource
         }
     }
 
+    public IReadOnlyList<StorePackageInfo> GetAllPackages()
+    {
+        try
+        {
+            return new PackageManager().FindPackages().Select(Describe).OfType<StorePackageInfo>().ToList();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException)
+        {
+            return []; // Needs admin.
+        }
+    }
+
     private static StorePackageInfo? Describe(Package package)
     {
         try
