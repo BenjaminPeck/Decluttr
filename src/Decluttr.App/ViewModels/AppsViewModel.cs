@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Decluttr.App.Services;
 using Decluttr.Core.Models;
 using Decluttr.Core.Scanning;
+using Decluttr.Core.Sizing;
 
 namespace Decluttr.App.ViewModels;
 
@@ -19,8 +20,14 @@ public sealed partial class AppsViewModel : ObservableObject
 {
     private readonly InventoryService _inventory;
     private readonly IconCache _icons;
+    private readonly SizeService _sizes;
+    private readonly HashSet<string> _measuring = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _sizeRequested = new(StringComparer.Ordinal);
     private List<AppItemViewModel> _all = [];
+    private Dictionary<string, AppItemViewModel> _byId = new(StringComparer.Ordinal);
     private CancellationTokenSource? _scanCts;
+    private IProgress<SizeUpdate>? _sizeProgress;
+    private bool _forceSizes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError), nameof(IsBusy))]
@@ -28,12 +35,25 @@ public sealed partial class AppsViewModel : ObservableObject
 
     /// <summary>The list is showing, but some sources are still being scanned.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsBusy), nameof(ShowActivity), nameof(ActivityText))]
     private bool _isScanningMore;
+
+    /// <summary>Items queued or being measured.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowActivity), nameof(ActivityText))]
+    private int _sizesRemaining;
+
+    /// <summary>The small "still working" indicator in the toolbar.</summary>
+    public bool ShowActivity => IsScanningMore || SizesRemaining > 0;
+
+    public string ActivityText => IsScanningMore
+        ? PendingText
+        : SizesRemaining > 0 ? $"Measuring sizes… {SizesRemaining} left" : string.Empty;
 
     public bool IsBusy => IsLoading || IsScanningMore;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActivityText))]
     private string _pendingText = string.Empty;
 
     [ObservableProperty]
@@ -64,10 +84,11 @@ public sealed partial class AppsViewModel : ObservableObject
     [ObservableProperty]
     private string? _warningMessage;
 
-    public AppsViewModel(InventoryService inventory, IconCache icons)
+    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes)
     {
         _inventory = inventory;
         _icons = icons;
+        _sizes = sizes;
         _selectedSource = _sourceOptions[0];
     }
 
@@ -108,6 +129,19 @@ public sealed partial class AppsViewModel : ObservableObject
         IsLoading = true;
         ErrorMessage = null;
         WarningMessage = null;
+
+        // Re-measure everything on Refresh; on the first scan, recent cached sizes are reused.
+        _forceSizes = force && HasScanned;
+        _sizeRequested.Clear();
+        _measuring.Clear();
+        SizesRemaining = 0;
+        _sizeProgress = new Progress<SizeUpdate>(update =>
+        {
+            if (!token.IsCancellationRequested)
+            {
+                OnSizeUpdate(update);
+            }
+        });
 
         // Progress<T> was created on the UI thread, so snapshots arrive on the UI thread.
         var progress = new Progress<InventorySnapshot>(snapshot =>
@@ -182,6 +216,7 @@ public sealed partial class AppsViewModel : ObservableObject
         }
 
         _all = next;
+        _byId = next.ToDictionary(vm => vm.Item.Id, StringComparer.Ordinal);
         WarningMessage = snapshot.Failures.Count > 0
             ? "Some items may be missing. " + string.Join(" ", snapshot.Failures.Select(f => $"{f.Scanner}: {f.Message}"))
             : null;
@@ -197,6 +232,75 @@ public sealed partial class AppsViewModel : ObservableObject
         UpdateSourceOptions();
         ApplyQuery();
         _ = LoadIconsAsync(added, token);
+
+        // Measure items this scan hasn't asked about yet (all of them on the first snapshot).
+        List<InstalledItem> toMeasure = snapshot.Items.Where(i => _sizeRequested.Add(i.Id)).ToList();
+        if (toMeasure.Count > 0)
+        {
+            _ = MeasureSizesAsync(toMeasure, snapshot.Items, token);
+        }
+    }
+
+    private async Task MeasureSizesAsync(IReadOnlyList<InstalledItem> items, IReadOnlyList<InstalledItem> all, CancellationToken token)
+    {
+        try
+        {
+            await _sizes.MeasureAsync(items, all, _forceSizes, _sizeProgress, token);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer scan replaced this one.
+        }
+        catch (Exception ex)
+        {
+            WarningMessage = "Decluttr couldn't measure some sizes. " + ex.Message;
+        }
+    }
+
+    private void OnSizeUpdate(SizeUpdate update)
+    {
+        if (!_byId.TryGetValue(update.ItemId, out AppItemViewModel? vm))
+        {
+            return;
+        }
+
+        switch (update.State)
+        {
+            case SizeState.Queued:
+                vm.Measured = update.Size ?? vm.Measured;
+                vm.IsMeasuring = true;
+                _measuring.Add(update.ItemId);
+                break;
+            case SizeState.Measured:
+                vm.Measured = update.Size;
+                vm.IsMeasuring = false;
+                _measuring.Remove(update.ItemId);
+                break;
+            case SizeState.NotMeasurable:
+                vm.MissingFolder = update.MissingFolder;
+                vm.IsMeasuring = false;
+                _measuring.Remove(update.ItemId);
+                break;
+        }
+
+        SizesRemaining = _measuring.Count;
+
+        // When sorted by size, re-sort once things settle rather than on every result,
+        // so the list doesn't jump while you read it.
+        if (SortIndex == 1 && SizesRemaining == 0 && !_resortQueued)
+        {
+            _resortQueued = true;
+            _ = ResortSoonAsync();
+        }
+    }
+
+    private bool _resortQueued;
+
+    private async Task ResortSoonAsync()
+    {
+        await Task.Delay(300); // Lets a burst of cached results arrive first.
+        _resortQueued = false;
+        ApplyQuery();
     }
 
     private void ApplyQuery()

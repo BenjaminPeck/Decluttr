@@ -8,6 +8,7 @@ using Decluttr.Core.Scanning;
 using Decluttr.Core.Scanning.PackageManagers;
 using Decluttr.Core.Scanning.Store;
 using Decluttr.Core.Settings;
+using Decluttr.Core.Sizing;
 using Microsoft.UI.Xaml;
 
 namespace Decluttr.App;
@@ -43,7 +44,17 @@ public partial class App : Application
     /// <summary>Shared by every visit to the Apps page, so the scan result survives navigation.</summary>
     public AppsViewModel AppsViewModel => _appsViewModel ??= new AppsViewModel(
         CreateInventory(),
-        new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
+        new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
+        CreateSizeService());
+
+    private SizeService CreateSizeService()
+    {
+        var fs = new FileSystem();
+        return new SizeService(
+            new FootprintBuilder(fs, ScanEnvironment.FromCurrentProcess()),
+            new FolderMeasurer(fs),
+            new SizeCache(fs, Paths.SizeCacheFile));
+    }
 
     private static InventoryService CreateInventory()
     {

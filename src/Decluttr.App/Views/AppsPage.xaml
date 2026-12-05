@@ -71,7 +71,7 @@
                 <FontIcon FontSize="14" Glyph="{x:Bind ViewModel.SortDirectionGlyph, Mode=OneWay}" />
             </Button>
 
-            <!-- Shown while slower sources (winget, pip…) are still being checked. -->
+            <!-- Shown while slower sources are still being checked, then while sizes are measured. -->
             <StackPanel
                 Grid.Column="4"
                 Margin="8,0,8,0"
@@ -79,16 +79,16 @@
                 VerticalAlignment="Center"
                 Orientation="Horizontal"
                 Spacing="8"
-                Visibility="{x:Bind ViewModel.IsScanningMore, Mode=OneWay}">
-                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsScanningMore, Mode=OneWay}" />
+                Visibility="{x:Bind ViewModel.ShowActivity, Mode=OneWay}">
+                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.ShowActivity, Mode=OneWay}" />
                 <TextBlock
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind ViewModel.PendingText, Mode=OneWay}"
+                    Text="{x:Bind ViewModel.ActivityText, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
-                                            TextWrapping="NoWrap"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.PendingText, Mode=OneWay}" />
+                    TextWrapping="NoWrap"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.ActivityText, Mode=OneWay}" />
             </StackPanel>
 
             <Button
@@ -210,13 +210,25 @@
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="{x:Bind InstallDateText}" />
 
-                                    <TextBlock
+                                    <StackPanel
                                         Grid.Column="4"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind SizeText}"
-                                        ToolTipService.ToolTip="{x:Bind SizeToolTip}" />
+                                        Background="Transparent"
+                                        Orientation="Horizontal"
+                                        Spacing="6"
+                                        ToolTipService.ToolTip="{x:Bind SizeToolTip, Mode=OneWay}">
+                                        <FontIcon
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                            Glyph="&#xE7BA;"
+                                            Visibility="{x:Bind IsSizeSuspicious, Mode=OneWay}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind SizeText, Mode=OneWay}" />
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
