@@ -45,6 +45,20 @@ public sealed class WindowsRegistryReader : IRegistryReader
         }
     }
 
+    public bool KeyExists(RegistryHive hive, RegistryView view, string path)
+    {
+        try
+        {
+            using RegistryKey root = RegistryKey.OpenBaseKey(hive, view);
+            using RegistryKey? key = root.OpenSubKey(path, writable: false);
+            return key is not null;
+        }
+        catch (Exception ex) when (IsAccessProblem(ex))
+        {
+            return false;
+        }
+    }
+
     private static bool IsAccessProblem(Exception ex) =>
         ex is SecurityException or UnauthorizedAccessException or IOException;
 }

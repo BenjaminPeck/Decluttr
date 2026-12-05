@@ -16,6 +16,42 @@ public sealed record ScanEnvironment
     public required string ProgramFilesX86 { get; init; }
     public required string WindowsDirectory { get; init; }
 
+    private readonly string? _startMenuPrograms;
+    private readonly string? _commonStartMenuPrograms;
+    private readonly string? _desktop;
+    private readonly string? _commonDesktop;
+
+    /// <summary><c>%AppData%\..\LocalLow</c>.</summary>
+    public string LocalLow => Path.Combine(UserProfile, "AppData", "LocalLow");
+
+    /// <summary>The user's Start menu Programs folder.</summary>
+    public string StartMenuPrograms
+    {
+        get => _startMenuPrograms ?? Path.Combine(AppData, "Microsoft", "Windows", "Start Menu", "Programs");
+        init => _startMenuPrograms = value;
+    }
+
+    /// <summary>The all-users Start menu Programs folder.</summary>
+    public string CommonStartMenuPrograms
+    {
+        get => _commonStartMenuPrograms ?? Path.Combine(ProgramData, "Microsoft", "Windows", "Start Menu", "Programs");
+        init => _commonStartMenuPrograms = value;
+    }
+
+    /// <summary>The user's desktop (may be redirected, e.g. to OneDrive).</summary>
+    public string Desktop
+    {
+        get => _desktop ?? Path.Combine(UserProfile, "Desktop");
+        init => _desktop = value;
+    }
+
+    /// <summary>The Public desktop shown to every user.</summary>
+    public string CommonDesktop
+    {
+        get => _commonDesktop ?? Path.Combine(Path.GetDirectoryName(UserProfile) ?? UserProfile, "Public", "Desktop");
+        init => _commonDesktop = value;
+    }
+
     /// <summary>The PATH variable (directories separated by <c>;</c>).</summary>
     public string PathVariable { get; init; } = string.Empty;
 
@@ -56,6 +92,10 @@ public sealed record ScanEnvironment
             ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             ProgramFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             WindowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            StartMenuPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            CommonStartMenuPrograms = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+            Desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            CommonDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
             PathVariable = Environment.GetEnvironmentVariable("PATH") ?? string.Empty,
             PathExtensions = Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD",
             Variables = variables,

@@ -20,6 +20,9 @@ public sealed class AppPaths
 
     public string LogsDirectory => Path.Combine(DataRoot, "logs");
 
+    /// <summary>Registry keys are exported here (as .reg files) before Decluttr deletes them.</summary>
+    public string BackupsDirectory => Path.Combine(DataRoot, "backups");
+
     public string SettingsFile => Path.Combine(DataRoot, "settings.json");
 
     public string ProtectedListFile => Path.Combine(DataRoot, "protected.json");

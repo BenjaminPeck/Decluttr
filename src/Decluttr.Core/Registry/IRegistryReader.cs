@@ -16,4 +16,7 @@ public interface IRegistryReader
     /// <c>null</c> if the key is missing or unreadable. REG_EXPAND_SZ values are expanded.
     /// </summary>
     IReadOnlyDictionary<string, object?>? GetValues(RegistryHive hive, RegistryView view, string path);
+
+    /// <summary>True if the key exists and can be opened for reading.</summary>
+    bool KeyExists(RegistryHive hive, RegistryView view, string path);
 }

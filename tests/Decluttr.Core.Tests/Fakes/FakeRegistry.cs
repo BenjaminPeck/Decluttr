@@ -43,5 +43,12 @@ public sealed class FakeRegistry : IRegistryReader
     public IReadOnlyDictionary<string, object?>? GetValues(RegistryHive hive, RegistryView view, string path) =>
         _keys.FirstOrDefault(k => k.Hive == hive && k.View == view && string.Equals(k.Path, path.Trim('\\'), StringComparison.OrdinalIgnoreCase))?.Values;
 
+    public bool KeyExists(RegistryHive hive, RegistryView view, string path)
+    {
+        string p = path.Trim('\\');
+        return _keys.Any(k => k.Hive == hive && k.View == view
+            && (string.Equals(k.Path, p, StringComparison.OrdinalIgnoreCase) || k.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)));
+    }
+
     private sealed record FakeKey(RegistryHive Hive, RegistryView View, string Path, Dictionary<string, object?>? Values);
 }
