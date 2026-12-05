@@ -23,6 +23,9 @@ public sealed class AppPaths
     /// <summary>Registry keys are exported here (as .reg files) before Decluttr deletes them.</summary>
     public string BackupsDirectory => Path.Combine(DataRoot, "backups");
 
+    /// <summary>One line per uninstall run or clean-up, shown on the History page.</summary>
+    public string HistoryFile => Path.Combine(DataRoot, "history.jsonl");
+
     public string SettingsFile => Path.Combine(DataRoot, "settings.json");
 
     public string ProtectedListFile => Path.Combine(DataRoot, "protected.json");
