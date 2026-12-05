@@ -55,6 +55,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string LogsFolder => _app.Paths.LogsDirectory;
 
+    public string DataFolder => _app.Paths.DataRoot;
+
     public string ProtectedSummary => ProtectedItems.Count switch
     {
         0 => "Nothing yet. Right-click an item on the Apps page and choose Protect.",

@@ -39,7 +39,7 @@
             </StackPanel>
 
             <!-- Drives -->
-            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="Drives" />
+            <TextBlock Margin="1,8,0,0" Style="{StaticResource SectionHeaderTextStyle}" Text="Drives" />
             <ItemsRepeater ItemsSource="{x:Bind ViewModel.DrivesList, Mode=OneWay}">
                 <ItemsRepeater.Layout>
                     <UniformGridLayout MinItemWidth="300" MinColumnSpacing="12" MinRowSpacing="12" ItemsStretch="Fill" />
@@ -97,7 +97,7 @@
 
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="10">
-                        <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="Biggest apps" />
+                        <TextBlock Margin="0" Style="{StaticResource SectionHeaderTextStyle}" Text="Biggest apps" />
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"
@@ -139,7 +139,7 @@
 
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="10">
-                        <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="Recent activity" />
+                        <TextBlock Margin="0" Style="{StaticResource SectionHeaderTextStyle}" Text="Recent activity" />
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"

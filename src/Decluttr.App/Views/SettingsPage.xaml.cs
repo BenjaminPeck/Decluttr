@@ -28,6 +28,19 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private void OpenData_Click(object sender, RoutedEventArgs e) => OpenFolder(ViewModel.DataFolder);
+
+    private void OpenBackups_Click(object sender, RoutedEventArgs e) => OpenFolder(App.Current.Paths.BackupsDirectory);
+
+    private void OpenSource_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://github.com/BenjaminPeck/Decluttr") { UseShellExecute = true });
+
+    private static void OpenFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+    }
+
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         string folder = ViewModel.LogsFolder;

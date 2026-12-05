@@ -40,7 +40,7 @@ public sealed record HistoryEntryViewModel(HistoryEntry Entry)
 
     public bool HasRestorePoint => Entry.RestorePoint is not null && !Entry.RestorePoint.StartsWith("No restore point", StringComparison.Ordinal);
 
-    public string Glyph => Entry.Kind == HistoryKind.Uninstall ? "" : "";
+    public string Glyph => Entry.Kind switch { HistoryKind.Uninstall => "\uE74D", HistoryKind.Cleaner => "\uEA99", _ => "\uE8B7" };
 
     public IReadOnlyList<HistoryItemViewModel> Items { get; } = Entry.Items.Select(i => new HistoryItemViewModel(i)).ToList();
 }

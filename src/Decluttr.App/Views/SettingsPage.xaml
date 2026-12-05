@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="Decluttr.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -106,6 +106,42 @@
                         <Run Text="Version" />
                         <Run Text="{x:Bind ViewModel.Version}" />
                     </TextBlock>
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    Click="OpenData_Click"
+                    Description="{x:Bind ViewModel.DataFolder}"
+                    Header="Open Decluttr's data folder"
+                    IsClickEnabled="True">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8B7;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <toolkit:SettingsCard.ActionIcon>
+                        <FontIcon Glyph="&#xE8A7;" />
+                    </toolkit:SettingsCard.ActionIcon>
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    Click="OpenBackups_Click"
+                    Description="Registry keys Decluttr deleted, saved as .reg files. Double-click one to put it back."
+                    Header="Open registry backups"
+                    IsClickEnabled="True">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE81C;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <toolkit:SettingsCard.ActionIcon>
+                        <FontIcon Glyph="&#xE8A7;" />
+                    </toolkit:SettingsCard.ActionIcon>
+                </toolkit:SettingsCard>
+                <toolkit:SettingsCard
+                    Click="OpenSource_Click"
+                    Description="Free and open source under the MIT licence."
+                    Header="Source code on GitHub"
+                    IsClickEnabled="True">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE943;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <toolkit:SettingsCard.ActionIcon>
+                        <FontIcon Glyph="&#xE8A7;" />
+                    </toolkit:SettingsCard.ActionIcon>
                 </toolkit:SettingsCard>
             </StackPanel>
         </Grid>

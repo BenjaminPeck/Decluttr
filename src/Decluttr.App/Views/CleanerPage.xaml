@@ -31,7 +31,10 @@
                 <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" />
                 <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.CleaningText, Mode=OneWay}" />
             </StackPanel>
-            <Button Grid.Column="1" Click="Rescan_Click" IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}">
+            <Button Grid.Column="1" Click="Rescan_Click" IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}" ToolTipService.ToolTip="Check again (F5)">
+                <Button.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="F5" />
+                </Button.KeyboardAccelerators>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
                     <TextBlock Text="Check again" />
