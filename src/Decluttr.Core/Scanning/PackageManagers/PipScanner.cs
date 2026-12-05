@@ -72,6 +72,7 @@ public sealed partial class PipScanner : IAppScanner
                         PackageId = package.Name,
                         Scope = isUser ? "user" : "system",
                         ToolPath = python,
+                        SharedLocation = package.Location,
                     },
                 });
             }

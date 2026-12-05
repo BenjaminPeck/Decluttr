@@ -246,5 +246,5 @@ public class PathExecutableScannerTests
     [InlineData(@"C:\Tools2", @"C:\Tools", false)]
     [InlineData(@"c:\tools", @"C:\TOOLS", true)]
     public void IsSameOrUnder(string path, string root, bool expected) =>
-        Assert.Equal(expected, PathExecutableScanner.IsSameOrUnder(path, root));
+        Assert.Equal(expected, Decluttr.Core.IO.PathUtil.IsSameOrUnder(path, root));
 }

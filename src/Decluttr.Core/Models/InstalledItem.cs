@@ -109,6 +109,12 @@ public sealed record PackageRef
 
     /// <summary>The program that manages it, e.g. the python.exe a pip package belongs to.</summary>
     public string? ToolPath { get; init; }
+
+    /// <summary>
+    /// The folder the manager installed into, shared with its other packages (e.g. pip's
+    /// site-packages). Never this package's own folder: nothing here may be removed as a whole.
+    /// </summary>
+    public string? SharedLocation { get; init; }
 }
 
 /// <summary>Where a Win32 app is registered and how to uninstall it.</summary>

@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using Decluttr.Core.IO;
 using Decluttr.Core.Models;
 
 namespace Decluttr.Core.Scanning;
@@ -87,20 +88,9 @@ public sealed class PathExecutableScanner
         return items;
     }
 
-    /// <summary>True if <paramref name="path"/> is <paramref name="root"/> or inside it (whole folder names only).</summary>
-    public static bool IsSameOrUnder(string path, string root)
-    {
-        string p = Normalize(path);
-        string r = Normalize(root);
-        return p.Equals(r, StringComparison.OrdinalIgnoreCase)
-            || p.StartsWith(r.EndsWith('\\') ? r : r + "\\", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsSameOrUnder(string path, string root) => PathUtil.IsSameOrUnder(path, root);
 
-    private static string Normalize(string path)
-    {
-        string trimmed = path.Trim().Trim('"').Replace('/', '\\');
-        return trimmed.Length > 3 ? trimmed.TrimEnd('\\') : trimmed;
-    }
+    private static string Normalize(string path) => PathUtil.Normalize(path);
 
     private bool SafeDirectoryExists(string dir)
     {
