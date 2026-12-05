@@ -10,32 +10,41 @@ public class EdgeUnlockTests
 
     private sealed class FakeSettings : IEdgeSettings
     {
-        public string? Name { get; set; } = "GB";
-        public string? Nation { get; set; } = "242";
-        public int? AllowUninstall { get; set; }
+        // This PC's real starting values: UK region, no AllowUninstall anywhere.
+        public Dictionary<EdgeValue, string?> Values { get; } = new()
+        {
+            [EdgeValue.UserRegionName] = "GB",
+            [EdgeValue.UserRegionNation] = "242",
+            [EdgeValue.DeviceRegion] = "242",
+            [EdgeValue.AllowUninstall64] = null,
+            [EdgeValue.AllowUninstall32] = null,
+        };
+
         public bool Blocked { get; private set; }
-        public bool FailRegionWrites { get; set; }
+
+        public HashSet<EdgeValue> FailWrites { get; } = [];
+
+        public List<EdgeValue> Writes { get; } = [];
 
         /// <summary>What the uninstaller saw while it ran.</summary>
-        public (string? Name, string? Nation, int? Allow) DuringRun { get; set; }
+        public Dictionary<EdgeValue, string?> DuringRun { get; set; } = [];
 
-        public (string? Name, string? Nation) GetRegion() => (Name, Nation);
+        public string? Get(EdgeValue value) => Values.GetValueOrDefault(value);
 
-        public void SetRegion(string? name, string? nation)
+        public void Set(EdgeValue value, string? data)
         {
-            if (FailRegionWrites)
+            if (FailWrites.Contains(value))
             {
                 throw new UnauthorizedAccessException("denied");
             }
 
-            (Name, Nation) = (name, nation);
+            Writes.Add(value);
+            Values[value] = data;
         }
 
-        public int? GetAllowUninstall() => AllowUninstall;
-
-        public void SetAllowUninstall(int? value) => AllowUninstall = value;
-
         public void BlockReinstall() => Blocked = true;
+
+        public Dictionary<EdgeValue, string?> Snapshot() => new(Values);
     }
 
     private static (EdgeUnlock Unlock, FakeSettings Settings, MockFileSystem Fs) Create()
@@ -47,32 +56,36 @@ public class EdgeUnlockTests
 
     private static Func<Task<int>> Uninstaller(FakeSettings settings, int exitCode) => () =>
     {
-        settings.DuringRun = (settings.Name, settings.Nation, settings.AllowUninstall);
+        settings.DuringRun = settings.Snapshot();
         return Task.FromResult(exitCode);
     };
 
     [Fact]
-    public async Task Unlocks_only_while_the_uninstaller_runs()
+    public async Task Unlocks_the_device_region_and_both_switches_only_while_the_uninstaller_runs()
     {
         var (unlock, settings, fs) = Create();
+        Dictionary<EdgeValue, string?> before = settings.Snapshot();
 
         int code = await unlock.RunUnlockedAsync(Uninstaller(settings, 0));
 
         Assert.Equal(0, code);
-        Assert.Equal(("IE", "68", (int?)1), settings.DuringRun);
-        Assert.Equal(("GB", "242", (int?)null), (settings.Name, settings.Nation, settings.AllowUninstall));
+        Assert.Equal("68", settings.DuringRun[EdgeValue.DeviceRegion]);
+        Assert.Equal("IE", settings.DuringRun[EdgeValue.UserRegionName]);
+        Assert.Equal("1", settings.DuringRun[EdgeValue.AllowUninstall64]);
+        Assert.Equal("1", settings.DuringRun[EdgeValue.AllowUninstall32]);
+        Assert.Equal(before, settings.Values);
         Assert.False(fs.File.Exists(StateFile));
     }
 
     [Fact]
-    public async Task Keeps_an_AllowUninstall_value_that_was_already_there()
+    public async Task Keeps_values_that_were_already_there()
     {
         var (unlock, settings, _) = Create();
-        settings.AllowUninstall = 0;
+        settings.Values[EdgeValue.AllowUninstall32] = "0";
 
         await unlock.RunUnlockedAsync(Uninstaller(settings, 0));
 
-        Assert.Equal(0, settings.AllowUninstall);
+        Assert.Equal("0", settings.Values[EdgeValue.AllowUninstall32]);
     }
 
     [Fact]
@@ -91,42 +104,89 @@ public class EdgeUnlockTests
     public async Task Puts_settings_back_when_the_uninstaller_throws()
     {
         var (unlock, settings, fs) = Create();
+        Dictionary<EdgeValue, string?> before = settings.Snapshot();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => unlock.RunUnlockedAsync(() => throw new InvalidOperationException("boom")));
 
-        Assert.Equal(("GB", "242", (int?)null), (settings.Name, settings.Nation, settings.AllowUninstall));
+        Assert.Equal(before, settings.Values);
         Assert.False(fs.File.Exists(StateFile));
         Assert.False(settings.Blocked);
+    }
+
+    [Fact]
+    public async Task Puts_back_what_was_changed_when_a_later_change_is_refused()
+    {
+        var (unlock, settings, fs) = Create();
+        Dictionary<EdgeValue, string?> before = settings.Snapshot();
+        settings.FailWrites.Add(EdgeValue.AllowUninstall64);
+        bool ran = false;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => unlock.RunUnlockedAsync(() =>
+        {
+            ran = true;
+            return Task.FromResult(0);
+        }));
+
+        Assert.False(ran);
+        Assert.Equal(before, settings.Values);
+        Assert.False(fs.File.Exists(StateFile)); // Nothing left to restore.
+    }
+
+    [Fact]
+    public async Task Restoring_skips_values_that_never_changed()
+    {
+        var (unlock, settings, _) = Create();
+        settings.FailWrites.Add(EdgeValue.DeviceRegion); // e.g. no admin rights.
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => unlock.RunUnlockedAsync(Uninstaller(settings, 0)));
+
+        Assert.DoesNotContain(EdgeValue.AllowUninstall64, settings.Writes);
+        Assert.Equal("GB", settings.Values[EdgeValue.UserRegionName]);
     }
 
     [Fact]
     public void Restores_settings_left_by_an_interrupted_run()
     {
         var (unlock, settings, fs) = Create();
-        fs.AddFile(StateFile, new MockFileData("""{"RegionName":"US","RegionNation":"244","AllowUninstall":null}"""));
-        (settings.Name, settings.Nation, settings.AllowUninstall) = ("IE", "68", 1);
+        fs.AddFile(StateFile, new MockFileData("""{"Values":{"UserRegionName":"US","UserRegionNation":"244","DeviceRegion":"244","AllowUninstall64":null,"AllowUninstall32":null}}"""));
+        foreach ((EdgeValue value, string data) in EdgeUnlock.Unlocked)
+        {
+            settings.Values[value] = data;
+        }
 
         Assert.True(unlock.RestoreIfInterrupted());
 
-        Assert.Equal(("US", "244", (int?)null), (settings.Name, settings.Nation, settings.AllowUninstall));
+        Assert.Equal("244", settings.Values[EdgeValue.DeviceRegion]);
+        Assert.Equal("US", settings.Values[EdgeValue.UserRegionName]);
+        Assert.Null(settings.Values[EdgeValue.AllowUninstall64]);
         Assert.False(fs.File.Exists(StateFile));
         Assert.False(unlock.RestoreIfInterrupted());
     }
 
     [Fact]
+    public void Restores_a_file_saved_by_the_earlier_version()
+    {
+        var (unlock, settings, fs) = Create();
+        fs.AddFile(StateFile, new MockFileData("""{"RegionName":"GB","RegionNation":"242","AllowUninstall":null}"""));
+        settings.Values[EdgeValue.UserRegionName] = "IE";
+        settings.Values[EdgeValue.UserRegionNation] = "68";
+
+        Assert.True(unlock.RestoreIfInterrupted());
+
+        Assert.Equal(("GB", "242"), (settings.Values[EdgeValue.UserRegionName], settings.Values[EdgeValue.UserRegionNation]));
+        Assert.False(fs.File.Exists(StateFile));
+    }
+
+    [Fact]
     public async Task An_interrupted_run_is_restored_before_saving_again()
     {
-        var (unlock, settings, _) = Create();
-        var fs2 = new MockFileSystem();
-        fs2.AddFile(StateFile, new MockFileData("""{"RegionName":"US","RegionNation":"244","AllowUninstall":null}"""));
-        var unlock2 = new EdgeUnlock(settings, fs2, StateFile, new ActionLog(fs2, @"C:\Logs"));
-        (settings.Name, settings.Nation) = ("IE", "68"); // Left over from the crash.
+        var (unlock, settings, fs) = Create();
+        fs.AddFile(StateFile, new MockFileData("""{"Values":{"UserRegionName":"US","UserRegionNation":"244","DeviceRegion":"244","AllowUninstall64":null,"AllowUninstall32":null}}"""));
+        settings.Values[EdgeValue.DeviceRegion] = "68"; // Left over from the crash.
 
-        await unlock2.RunUnlockedAsync(Uninstaller(settings, 0));
+        await unlock.RunUnlockedAsync(Uninstaller(settings, 0));
 
-        // The real region comes back, not Ireland.
-        Assert.Equal(("US", "244"), (settings.Name, settings.Nation));
-        _ = unlock;
+        Assert.Equal("244", settings.Values[EdgeValue.DeviceRegion]); // The real region, not Ireland.
     }
 
     [Fact]
@@ -136,20 +196,20 @@ public class EdgeUnlockTests
 
         await unlock.RunUnlockedAsync(() =>
         {
-            settings.FailRegionWrites = true;
+            settings.FailWrites.Add(EdgeValue.DeviceRegion);
             return Task.FromResult(0);
         });
 
         Assert.True(fs.File.Exists(StateFile)); // Retried on the next start.
-        settings.FailRegionWrites = false;
+        settings.FailWrites.Clear();
         Assert.True(unlock.RestoreIfInterrupted());
-        Assert.Equal(("GB", "242"), (settings.Name, settings.Nation));
+        Assert.Equal("242", settings.Values[EdgeValue.DeviceRegion]);
     }
 
     [Fact]
     public async Task Changes_nothing_if_the_saved_values_cannot_be_written()
     {
-        var (_, settings, _) = Create();
+        var settings = new FakeSettings();
         var fs = new MockFileSystem();
         fs.AddFile(StateFile, new MockFileData("{}") { AllowedFileShare = FileShare.None });
         var unlock = new EdgeUnlock(settings, fs, StateFile, new ActionLog(fs, @"C:\Logs"));
@@ -162,7 +222,7 @@ public class EdgeUnlockTests
         }));
 
         Assert.False(ran);
-        Assert.Equal(("GB", "242", (int?)null), (settings.Name, settings.Nation, settings.AllowUninstall));
+        Assert.Empty(settings.Writes);
     }
 
     [Fact]
@@ -173,9 +233,10 @@ public class EdgeUnlockTests
         await unlock.RunUnlockedAsync(Uninstaller(settings, 0));
 
         string log = fs.File.ReadAllText(fs.Directory.GetFiles(@"C:\Logs").Single());
-        Assert.Contains("[edge] Saved region GB/242", log);
-        Assert.Contains("Region set to Ireland", log);
-        Assert.Contains("Restored region GB/242", log);
+        Assert.Contains("[edge] Saved UserRegionName=GB", log);
+        Assert.Contains("DeviceRegion=242", log);
+        Assert.Contains("device region set to Ireland", log);
+        Assert.Contains("Restored UserRegionName=GB", log);
         Assert.Contains("DoNotUpdateToEdgeWithChromium", log);
     }
 }
