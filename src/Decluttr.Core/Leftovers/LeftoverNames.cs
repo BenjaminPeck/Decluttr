@@ -86,6 +86,25 @@ public static partial class LeftoverNames
         return name.Length == 0 || IsGeneric(name) ? null : name;
     }
 
+    /// <summary>
+    /// The publisher as written and without its company suffix ("Acme Co" and "Acme"), since
+    /// folders and keys use either. Generic forms are left out.
+    /// </summary>
+    public static IReadOnlyList<string> Publishers(InstalledItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.Publisher))
+        {
+            return [];
+        }
+
+        string full = item.Publisher.Trim().TrimEnd(',', '.').Trim();
+        return new[] { full, Publisher(item) }
+            .Where(p => !string.IsNullOrWhiteSpace(p) && !IsGeneric(p!))
+            .Select(p => p!)
+            .DistinctBy(Compact)
+            .ToList();
+    }
+
     // " 1.2.3", " v2", " (x64)", " 64-bit", " - 2024" and similar at the end of a name.
     [GeneratedRegex(@"(\s*[-–]\s*|\s+)(v?\d+(\.\d+)*[a-z]?|\(?(x64|x86|amd64|arm64|64[- ]?bit|32[- ]?bit)\)?|\([^)]*\))$", RegexOptions.IgnoreCase)]
     private static partial Regex Suffix();

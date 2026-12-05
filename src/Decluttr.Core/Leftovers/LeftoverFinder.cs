@@ -171,7 +171,7 @@ public sealed class LeftoverFinder
         }
 
         IReadOnlyList<string> names = LeftoverNames.AppNames(item);
-        string? publisher = LeftoverNames.Publisher(item);
+        IReadOnlyList<string> publishers = LeftoverNames.Publishers(item);
         if (names.Count == 0)
         {
             yield break;
@@ -191,7 +191,7 @@ public sealed class LeftoverFinder
                     }
                 }
 
-                if (publisher is not null && LeftoverNames.Same(publisher, leaf))
+                if (publishers.Any(p => LeftoverNames.Same(p, leaf)))
                 {
                     foreach (string inner in SubFolders(folder))
                     {
@@ -240,7 +240,7 @@ public sealed class LeftoverFinder
                     }
                 }
 
-                if (publisher is not null && LeftoverNames.Same(publisher, key))
+                if (publishers.Any(p => LeftoverNames.Same(p, key)))
                 {
                     foreach (string inner in _registry.GetSubKeyNames(hive, view, $@"SOFTWARE\{key}"))
                     {
@@ -355,7 +355,7 @@ public sealed class LeftoverFinder
                 foreach (InstalledItem other in others)
                 {
                     if (LeftoverNames.AppNames(other).Any(n => LeftoverNames.Same(n, leaf))
-                        || (LeftoverNames.Publisher(other) is string publisher && LeftoverNames.Same(publisher, leaf)))
+                        || LeftoverNames.Publishers(other).Any(p => LeftoverNames.Same(p, leaf)))
                     {
                         return $"Shared: {other.Name} may use it.";
                     }

@@ -122,6 +122,14 @@ public class LeftoverNamesTests
     public void Publisher_drops_company_suffixes(string publisher, string expected) =>
         Assert.Equal(expected, LeftoverNames.Publisher(LeftoverMachine.Win32("App", publisher)));
 
+    [Fact]
+    public void Publishers_include_the_name_as_written_and_without_its_suffix()
+    {
+        Assert.Equal(["Acme Co", "Acme"], LeftoverNames.Publishers(LeftoverMachine.Win32("App", "Acme Co.")));
+        Assert.Equal(["Acme"], LeftoverNames.Publishers(LeftoverMachine.Win32("App", "Acme")));
+        Assert.DoesNotContain("Microsoft", LeftoverNames.Publishers(LeftoverMachine.Win32("App", "Microsoft Corporation")));
+    }
+
     [Theory]
     [InlineData("Microsoft Corporation")]
     [InlineData("")]
@@ -263,6 +271,15 @@ public class LeftoverFinderTests
         Assert.DoesNotContain(found, l => l.Path.Contains("Unrelated"));
         Assert.All(found, l => Assert.Null(l.KeepReason));
         Assert.Equal(100, At(found, @"C:\Program Files\Acme Studio").SizeBytes);
+    }
+
+    [Fact]
+    public void Matches_a_publisher_folder_that_keeps_its_company_suffix()
+    {
+        var fs = LeftoverMachine.Files(LeftoverMachine.Roaming + @"\Acme Co\Studio\a.txt");
+        Leftover folder = Assert.Single(FindAfterUninstall(Finder(fs), LeftoverMachine.Win32("Studio", "Acme Co")));
+
+        Assert.Equal(LeftoverConfidence.High, folder.Confidence);
     }
 
     [Fact]
