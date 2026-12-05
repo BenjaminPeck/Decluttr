@@ -29,7 +29,23 @@ Decluttr finds everything installed on your PC (desktop apps, Microsoft Store ap
 
 ## Building
 
-_Coming soon._
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows 10/11 x64. Visual Studio is optional.
+
+```powershell
+dotnet build Decluttr.sln -c Release
+dotnet test tests/Decluttr.Core.Tests -c Release
+```
+
+The app is at `src/Decluttr.App/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64/Decluttr.exe`. It asks for administrator rights when it starts.
+
+### Project layout
+
+| Path | What it is |
+| --- | --- |
+| `src/Decluttr.App` | WinUI 3 app (views, view models, styles) |
+| `src/Decluttr.Core` | Scanners, uninstallers, cleaners and the protected list. No UI code. |
+| `tests/Decluttr.Core.Tests` | xUnit tests, run on every push |
+| `installer/` | Inno Setup script |
 
 ## Installing
 
