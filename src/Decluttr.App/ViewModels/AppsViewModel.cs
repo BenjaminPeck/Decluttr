@@ -11,17 +11,30 @@ public sealed record SourceOption(string Label, InstallSource? Source)
     public override string ToString() => Label;
 }
 
-/// <summary>The Apps page: scans every source, then searches, filters and sorts the results.</summary>
+/// <summary>
+/// The Apps page: runs the inventory (results appear as each source finishes), then searches,
+/// filters and sorts them.
+/// </summary>
 public sealed partial class AppsViewModel : ObservableObject
 {
-    private readonly IReadOnlyList<IAppScanner> _scanners;
+    private readonly InventoryService _inventory;
     private readonly IconCache _icons;
     private List<AppItemViewModel> _all = [];
     private CancellationTokenSource? _scanCts;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError))]
+    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError), nameof(IsBusy))]
     private bool _isLoading;
+
+    /// <summary>The list is showing, but some sources are still being scanned.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsBusy))]
+    private bool _isScanningMore;
+
+    public bool IsBusy => IsLoading || IsScanningMore;
+
+    [ObservableProperty]
+    private string _pendingText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError))]
@@ -47,13 +60,13 @@ public sealed partial class AppsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SortDirectionGlyph), nameof(SortDirectionToolTip))]
     private bool _sortDescending;
 
-    /// <summary>Non-fatal problems, e.g. one scanner failed but others worked.</summary>
+    /// <summary>Non-fatal problems, e.g. one source failed but others worked.</summary>
     [ObservableProperty]
     private string? _warningMessage;
 
-    public AppsViewModel(IReadOnlyList<IAppScanner> scanners, IconCache icons)
+    public AppsViewModel(InventoryService inventory, IconCache icons)
     {
-        _scanners = scanners;
+        _inventory = inventory;
         _icons = icons;
         _selectedSource = _sourceOptions[0];
     }
@@ -64,7 +77,7 @@ public sealed partial class AppsViewModel : ObservableObject
 
     public bool ShowList => !IsLoading && ErrorMessage is null && VisibleItems.Count > 0;
 
-    public bool ShowEmpty => !IsLoading && ErrorMessage is null && _all.Count == 0;
+    public bool ShowEmpty => !IsLoading && !IsScanningMore && ErrorMessage is null && _all.Count == 0;
 
     public bool ShowNoMatches => !IsLoading && ErrorMessage is null && _all.Count > 0 && VisibleItems.Count == 0;
 
@@ -73,8 +86,8 @@ public sealed partial class AppsViewModel : ObservableObject
     public string SummaryText => _all.Count == 0
         ? "Everything installed on this PC, with how much space it really uses."
         : VisibleItems.Count == _all.Count
-            ? $"{_all.Count} apps installed"
-            : $"Showing {VisibleItems.Count} of {_all.Count} apps";
+            ? $"{_all.Count} items installed"
+            : $"Showing {VisibleItems.Count} of {_all.Count} items";
 
     public string SortDirectionGlyph => SortDescending ? "" : "";
 
@@ -83,7 +96,7 @@ public sealed partial class AppsViewModel : ObservableObject
     /// <summary>Scans once; later calls do nothing unless <paramref name="force"/> is set.</summary>
     public async Task EnsureLoadedAsync(bool force = false)
     {
-        if (IsLoading || (HasScanned && !force))
+        if (IsLoading || IsScanningMore || (HasScanned && !force))
         {
             return;
         }
@@ -96,36 +109,25 @@ public sealed partial class AppsViewModel : ObservableObject
         ErrorMessage = null;
         WarningMessage = null;
 
+        // Progress<T> was created on the UI thread, so snapshots arrive on the UI thread.
+        var progress = new Progress<InventorySnapshot>(snapshot =>
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Apply(snapshot, token);
+            }
+        });
+
         try
         {
-            var items = new List<InstalledItem>();
-            var failures = new List<string>();
-
-            foreach (IAppScanner scanner in _scanners)
+            InventorySnapshot final = await _inventory.ScanAsync(progress, token);
+            if (final.Items.Count == 0 && final.Failures.Count > 0)
             {
-                try
-                {
-                    items.AddRange(await scanner.ScanAsync(token));
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    failures.Add($"{scanner.Name}: {ex.Message}");
-                }
+                ErrorMessage = "Decluttr couldn't read the list of installed apps. "
+                    + string.Join(" ", final.Failures.Select(f => $"{f.Scanner}: {f.Message}"));
             }
 
-            if (failures.Count == _scanners.Count && _scanners.Count > 0)
-            {
-                ErrorMessage = "Decluttr couldn't read the list of installed apps. " + string.Join(" ", failures);
-                return;
-            }
-
-            WarningMessage = failures.Count > 0 ? "Some apps may be missing. " + string.Join(" ", failures) : null;
-
-            _all = items.Select(i => new AppItemViewModel(i)).ToList();
             HasScanned = true;
-            UpdateSourceOptions();
-            ApplyQuery();
-            _ = LoadIconsAsync(_all, token);
         }
         catch (OperationCanceledException)
         {
@@ -134,6 +136,7 @@ public sealed partial class AppsViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+            IsScanningMore = false;
         }
     }
 
@@ -155,6 +158,46 @@ public sealed partial class AppsViewModel : ObservableObject
     }
 
     partial void OnSortDescendingChanged(bool value) => ApplyQuery();
+
+    private void Apply(InventorySnapshot snapshot, CancellationToken token)
+    {
+        // Reuse row view models across snapshots so loaded icons stay put.
+        var existing = _all.ToDictionary(vm => vm.Item.Id);
+        var next = new List<AppItemViewModel>(snapshot.Items.Count);
+        var added = new List<AppItemViewModel>();
+
+        foreach (InstalledItem item in snapshot.Items)
+        {
+            if (existing.TryGetValue(item.Id, out AppItemViewModel? vm))
+            {
+                vm.Update(item);
+            }
+            else
+            {
+                vm = new AppItemViewModel(item);
+                added.Add(vm);
+            }
+
+            next.Add(vm);
+        }
+
+        _all = next;
+        WarningMessage = snapshot.Failures.Count > 0
+            ? "Some items may be missing. " + string.Join(" ", snapshot.Failures.Select(f => $"{f.Scanner}: {f.Message}"))
+            : null;
+
+        if (_all.Count > 0 || snapshot.IsComplete)
+        {
+            IsLoading = false;
+        }
+
+        IsScanningMore = !snapshot.IsComplete;
+        PendingText = snapshot.Pending.Count > 0 ? "Still checking " + string.Join(", ", snapshot.Pending) + "…" : string.Empty;
+
+        UpdateSourceOptions();
+        ApplyQuery();
+        _ = LoadIconsAsync(added, token);
+    }
 
     private void ApplyQuery()
     {
@@ -178,6 +221,11 @@ public sealed partial class AppsViewModel : ObservableObject
             .Distinct()
             .Order()
             .Select(s => new SourceOption(s.DisplayName(), s)));
+
+        if (options.Select(o => o.Source).SequenceEqual(SourceOptions.Select(o => o.Source)))
+        {
+            return; // Unchanged; don't disturb the ComboBox.
+        }
 
         SourceOptions = options;
         SelectedSource = options.FirstOrDefault(o => o.Source == current) ?? options[0];

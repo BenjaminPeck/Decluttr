@@ -18,7 +18,26 @@ public sealed partial class AppItemViewModel : ObservableObject
         Item = item;
     }
 
-    public InstalledItem Item { get; }
+    public InstalledItem Item { get; private set; }
+
+    /// <summary>Replaces the item when a later scan adds detail (e.g. a winget ID), keeping the loaded icon.</summary>
+    public void Update(InstalledItem item)
+    {
+        if (ReferenceEquals(item, Item) || item == Item)
+        {
+            return;
+        }
+
+        Item = item;
+        OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>"winget: Vendor.App" style lines for package managers that also track this item.</summary>
+    public string ManagedByText => Item.AlsoManagedBy.Count == 0
+        ? string.Empty
+        : "Also managed by " + string.Join(", ", Item.AlsoManagedBy.Select(p => $"{p.Manager.DisplayName()} ({p.PackageId})"));
+
+    public bool HasManagedBy => Item.AlsoManagedBy.Count > 0;
 
     public string Name => Item.Name;
 
@@ -27,9 +46,12 @@ public sealed partial class AppItemViewModel : ObservableObject
 
     public bool HasSubtitle => Subtitle.Length > 0;
 
-    public string Location => Item.InstallLocation ?? string.Empty;
+    /// <summary>Install folder or file; for packages without one, the tool that manages them ("via …\python.exe").</summary>
+    public string Location => Item.InstallLocation
+        ?? Item.ExecutablePath
+        ?? (Item.Package?.ToolPath is string tool ? "via " + tool : string.Empty);
 
-    public bool HasLocation => Item.InstallLocation is not null;
+    public bool HasLocation => Location.Length > 0;
 
     public string SourceLabel => Item.Source.DisplayName();
 

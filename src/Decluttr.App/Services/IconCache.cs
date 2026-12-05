@@ -31,6 +31,17 @@ public sealed class IconCache
             return;
         }
 
+        if (IsImageFile(path))
+        {
+            // Store logos are PNGs; XAML decodes those itself, off the UI thread.
+            if (!cancellationToken.IsCancellationRequested && File.Exists(path))
+            {
+                _dispatcher.TryEnqueue(() => apply(new BitmapImage(new Uri(path)) { DecodePixelWidth = IconSize, DecodePixelType = DecodePixelType.Logical }));
+            }
+
+            return;
+        }
+
         IconPixels? pixels = await _pixels.GetOrAdd($"{path}|{index}", _ => ExtractAsync(path, index)).ConfigureAwait(false);
         if (pixels is null || cancellationToken.IsCancellationRequested)
         {
@@ -56,6 +67,9 @@ public sealed class IconCache
             _throttle.Release();
         }
     }
+
+    private static bool IsImageFile(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg";
 
     private static WriteableBitmap ToBitmap(IconPixels pixels)
     {

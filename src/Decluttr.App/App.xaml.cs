@@ -2,8 +2,11 @@ using System.IO.Abstractions;
 using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core;
+using Decluttr.Core.Processes;
 using Decluttr.Core.Registry;
 using Decluttr.Core.Scanning;
+using Decluttr.Core.Scanning.PackageManagers;
+using Decluttr.Core.Scanning.Store;
 using Decluttr.Core.Settings;
 using Microsoft.UI.Xaml;
 
@@ -39,8 +42,29 @@ public partial class App : Application
 
     /// <summary>Shared by every visit to the Apps page, so the scan result survives navigation.</summary>
     public AppsViewModel AppsViewModel => _appsViewModel ??= new AppsViewModel(
-        [new Win32AppScanner(new WindowsRegistryReader())],
+        CreateInventory(),
         new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
+
+    private static InventoryService CreateInventory()
+    {
+        var fs = new FileSystem();
+        var env = ScanEnvironment.FromCurrentProcess();
+        var runner = new ProcessCommandRunner();
+
+        // Order matters only for merging: Win32 and Store first, so package-manager rows attach to them.
+        return new InventoryService(
+        [
+            new Win32AppScanner(new WindowsRegistryReader()),
+            new StoreAppScanner(new WindowsStorePackageSource(), fs),
+            new WingetScanner(runner, fs, env),
+            new ChocolateyScanner(fs, env),
+            new ScoopScanner(fs, env),
+            new NpmScanner(runner, fs, env),
+            new PipScanner(runner, fs, env),
+            new DotnetToolScanner(runner, fs, env),
+        ],
+        new PathExecutableScanner(fs, env));
+    }
 
     public MainWindow MainWindow => _window ?? throw new InvalidOperationException("The main window has not been created yet.");
 
