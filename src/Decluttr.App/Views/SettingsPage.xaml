@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Decluttr.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+
+    <ScrollViewer>
+        <StackPanel
+            MaxWidth="{StaticResource PageMaxWidth}"
+            Padding="{StaticResource PagePadding}"
+            Spacing="{StaticResource SettingsCardSpacing}">
+
+            <TextBlock Style="{StaticResource PageHeaderTextStyle}" Text="Settings" />
+            <TextBlock Style="{StaticResource PageSubtitleTextStyle}" Text="Choose how Decluttr looks and how careful it is." />
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Margin="1,0,0,8" Text="Appearance" />
+            <toolkit:SettingsCard Description="Follow Windows, or always use light or dark." Header="Theme">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE790;" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <ComboBox
+                    MinWidth="200"
+                    ItemsSource="{x:Bind ViewModel.ThemeOptions}"
+                    SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" />
+            </toolkit:SettingsCard>
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="Safety" />
+            <toolkit:SettingsCard
+                Description="Lets you roll Windows back if a removal causes problems. Recommended."
+                Header="Create a System Restore point before every removal">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE777;" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <ToggleSwitch IsOn="{x:Bind ViewModel.CreateRestorePoint, Mode=TwoWay}" />
+            </toolkit:SettingsCard>
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="History" />
+            <toolkit:SettingsCard
+                Click="RemovalHistory_Click"
+                Description="See what was removed or cleaned, when, and how much space it freed."
+                Header="Removal history"
+                IsClickEnabled="True">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE81C;" />
+                </toolkit:SettingsCard.HeaderIcon>
+            </toolkit:SettingsCard>
+            <toolkit:SettingsCard
+                Click="OpenLogs_Click"
+                Description="{x:Bind ViewModel.LogsFolder}"
+                Header="Open logs folder"
+                IsClickEnabled="True">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE838;" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <toolkit:SettingsCard.ActionIcon>
+                    <FontIcon Glyph="&#xE8A7;" />
+                </toolkit:SettingsCard.ActionIcon>
+            </toolkit:SettingsCard>
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="About" />
+            <toolkit:SettingsCard Description="Find, remove and clean up apps and leftovers." Header="Decluttr">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/Decluttr.png" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                    <Run Text="Version" />
+                    <Run Text="{x:Bind ViewModel.Version}" />
+                </TextBlock>
+            </toolkit:SettingsCard>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

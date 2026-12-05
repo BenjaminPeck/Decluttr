@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
         ["apps"] = typeof(AppsPage),
         ["cleaner"] = typeof(CleanerPage),
         ["history"] = typeof(HistoryPage),
+        ["settings"] = typeof(SettingsPage),
     };
 
     public MainWindow()
