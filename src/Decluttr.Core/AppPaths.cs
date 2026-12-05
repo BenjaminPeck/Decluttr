@@ -28,6 +28,9 @@ public sealed class AppPaths
 
     public string SettingsFile => Path.Combine(DataRoot, "settings.json");
 
+    /// <summary>Settings saved while Edge's uninstaller runs unlocked; present only until they're put back.</summary>
+    public string EdgeUnlockFile => Path.Combine(DataRoot, "edge-unlock.json");
+
     public string ProtectedListFile => Path.Combine(DataRoot, "protected.json");
 
     public string CacheDirectory => Path.Combine(DataRoot, "cache");

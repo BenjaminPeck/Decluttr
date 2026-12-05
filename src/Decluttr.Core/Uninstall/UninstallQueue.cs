@@ -139,7 +139,7 @@ public sealed class UninstallQueue
         string why = exitCode switch
         {
             EdgeUninstallNotAllowed when isEdge =>
-                "Edge refused (code 93): Microsoft only allows uninstalling Edge when Windows' country or region is in the European Economic Area.",
+                "Edge still refused (code 93), even with the region unlocked. This Edge version checks something else; your region has been put back.",
             ErrorInstallUserExit => "The uninstaller was cancelled.",
             ErrorUnknownProduct => "Windows Installer doesn't recognise it any more, but it's still listed.",
             ErrorSuccessRebootRequired or ErrorSuccessRebootInitiated => "Restart Windows, then check again.",
@@ -200,10 +200,12 @@ public sealed class ScannerInstallChecker : IInstallChecker
 public sealed class UninstallExecutor : IUninstallExecutor
 {
     private readonly IStorePackageRemoval _store;
+    private readonly EdgeUnlock? _edge;
 
-    public UninstallExecutor(IStorePackageRemoval store)
+    public UninstallExecutor(IStorePackageRemoval store, EdgeUnlock? edge = null)
     {
         _store = store;
+        _edge = edge;
     }
 
     public async Task<int> RunAsync(UninstallPlan plan)
@@ -212,6 +214,17 @@ public sealed class UninstallExecutor : IUninstallExecutor
         {
             await _store.RemoveEverywhereAsync(plan.PackageFullName!, plan.PackageFamilyName!).ConfigureAwait(false);
             return 0;
+        }
+
+        if (plan.Kind == UninstallKind.EdgeUnlocked)
+        {
+            if (_edge is null)
+            {
+                throw new InvalidOperationException("Removing Edge isn't available here.");
+            }
+
+            return await _edge.RunUnlockedAsync(
+                () => JobProcess.RunAndWaitForTreeAsync(plan.Program!, plan.Arguments, plan.IsQuiet)).ConfigureAwait(false);
         }
 
         return await JobProcess.RunAndWaitForTreeAsync(plan.Program!, plan.Arguments, plan.IsQuiet).ConfigureAwait(false);

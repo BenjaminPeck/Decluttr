@@ -28,6 +28,7 @@ public partial class App : Application
     private ActionLog? _log;
     private HistoryStore? _history;
     private RestorePointService? _restorePoints;
+    private EdgeUnlock? _edgeUnlock;
 
     public App()
     {
@@ -65,6 +66,9 @@ public partial class App : Application
     /// <summary>What was removed and cleaned, shown on the History page.</summary>
     public HistoryStore History => _history ??= new HistoryStore(new FileSystem(), Paths.HistoryFile);
 
+    /// <summary>Lets Edge's uninstaller run outside the EEA, and puts the settings back.</summary>
+    public EdgeUnlock EdgeUnlock => _edgeUnlock ??= new EdgeUnlock(new WindowsEdgeSettings(), new FileSystem(), Paths.EdgeUnlockFile, Log);
+
     public RestorePointService RestorePoints => _restorePoints ??= new RestorePointService(new WmiSystemRestore(), Log);
 
     private AppsViewModel CreateAppsViewModel()
@@ -75,7 +79,7 @@ public partial class App : Application
 
         var storePackages = new StorePackageRemover();
         var queue = new UninstallQueue(
-            new UninstallExecutor(storePackages),
+            new UninstallExecutor(storePackages, EdgeUnlock),
             new ScannerInstallChecker(scanners.BySource),
             Protection,
             Log);
@@ -177,6 +181,16 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        try
+        {
+            // A previous Edge removal that didn't finish: put the user's region back first.
+            EdgeUnlock.RestoreIfInterrupted();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("edge", "Couldn't check for an unfinished Edge removal: " + ex.Message);
+        }
+
         _window = new MainWindow();
         Theme.Attach(_window, Settings.Theme);
         _window.Activate();

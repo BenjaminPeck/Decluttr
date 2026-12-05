@@ -13,6 +13,12 @@ public enum UninstallKind
 
     /// <summary>Remove a Store/MSIX package for every account through Windows' package manager.</summary>
     StorePackage,
+
+    /// <summary>
+    /// Edge's own uninstaller, run with <see cref="EdgeUnlock"/>: the region and Edge's
+    /// AllowUninstall switch are changed while it runs, then put back.
+    /// </summary>
+    EdgeUnlocked,
 }
 
 /// <summary>Exactly how one item will be removed. Shown to the user before anything runs.</summary>
@@ -93,7 +99,10 @@ public sealed partial class UninstallPlanner
         };
     }
 
-    /// <summary>Apps Windows hides the Uninstall button for can still be removed, but say so first.</summary>
+    /// <summary>
+    /// Apps Windows hides the Uninstall button for can still be removed, but say so first. Edge's
+    /// uninstaller refuses outside the EEA, so it runs unlocked (see <see cref="EdgeUnlock"/>).
+    /// </summary>
     private static PlanResult WithWarning(PlanResult result)
     {
         if (result.Plan is not { } plan)
@@ -102,14 +111,33 @@ public sealed partial class UninstallPlanner
         }
 
         InstalledItem item = plan.Item;
-        string? warning = item.Name.Equals("Microsoft Edge", StringComparison.OrdinalIgnoreCase)
-            ? "Windows hides Edge's Uninstall button. Some Windows links (Help, Widgets) open in Edge and will use your default browser or stop working instead. "
-              + "The WebView2 runtime other apps use is kept. Outside the EU, Edge's own uninstaller may refuse; Decluttr then reports it as still installed."
-            : item.Win32?.NoRemove == true
-                ? "This app asked Windows to hide its Uninstall button. Decluttr uses its own uninstaller anyway, which may refuse."
-                : null;
+        if (IsEdge(item) && plan.Kind == UninstallKind.Command
+            && Path.GetFileName(plan.Program ?? string.Empty).Equals("setup.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            string args = plan.Arguments.Contains("--force-uninstall", StringComparison.OrdinalIgnoreCase)
+                ? plan.Arguments
+                : (plan.Arguments + " --force-uninstall").Trim();
+            return PlanResult.Ok(plan with
+            {
+                Kind = UninstallKind.EdgeUnlocked,
+                Arguments = args,
+                IsQuiet = true,
+                Description = "Runs Edge's own uninstaller with Windows' region set to Ireland until it finishes, then puts your region back",
+                Warning = "Microsoft only lets Edge be uninstalled in the EEA. While its uninstaller runs (a few seconds), Decluttr sets your region to Ireland "
+                    + "and turns on Edge's AllowUninstall switch, then puts both back, even if something fails. If Edge is removed, Decluttr also sets "
+                    + "Microsoft's policy that stops Windows Update reinstalling it. Some Windows links (Help, Widgets) will open in your default browser "
+                    + "or stop working. The WebView2 runtime other apps use is kept.",
+            });
+        }
+
+        string? warning = item.Win32?.NoRemove == true
+            ? "This app asked Windows to hide its Uninstall button. Decluttr uses its own uninstaller anyway, which may refuse."
+            : null;
         return warning is null ? result : PlanResult.Ok(plan with { Warning = warning });
     }
+
+    private static bool IsEdge(InstalledItem item) =>
+        item.Source == InstallSource.Win32 && item.Name.Equals("Microsoft Edge", StringComparison.OrdinalIgnoreCase);
 
     private PlanResult PlanWin32(InstalledItem item)
     {

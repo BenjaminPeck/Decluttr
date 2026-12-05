@@ -52,6 +52,7 @@ public class UninstallPlannerTests
         @"C:\Program Files\dotnet\dotnet.exe",
         @"C:\ProgramData\chocolatey\bin\choco.exe",
         @"C:\Users\Test\scoop\shims\scoop.cmd",
+        @"C:\Program Files (x86)\Microsoft\Edge\Application\158.0.4370.61\Installer\setup.exe",
     ];
 
     private static UninstallPlanner Planner(FakeProtection? protection = null) =>
@@ -178,13 +179,29 @@ public class UninstallPlannerTests
     }
 
     [Fact]
-    public void EdgeIsRemovableWithAWarningThatWebView2IsKept()
+    public void EdgeRunsItsOwnUninstallerUnlockedAndKeepsWebView2()
     {
-        const string Code = "{6C961B14-8E36-4A2C-8DC8-5D4D0A3A1B45}";
-        InstalledItem edge = Win32("MsiExec.exe /I" + Code, msi: true, productCode: Code, name: "Microsoft Edge");
+        InstalledItem edge = Win32(
+            "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\158.0.4370.61\\Installer\\setup.exe\" --uninstall --msedge --channel=stable --system-level --verbose-logging",
+            name: "Microsoft Edge") with { Win32 = null };
+        edge = edge with
+        {
+            Win32 = new Win32Registration
+            {
+                Hive = RegistryHive.LocalMachine,
+                View = RegistryView.Registry32,
+                KeyPath = "k",
+                KeyName = "Microsoft Edge",
+                UninstallString = "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\158.0.4370.61\\Installer\\setup.exe\" --uninstall --msedge --channel=stable --system-level --verbose-logging",
+                NoRemove = true,
+            },
+        };
 
         UninstallPlan plan = Ok(Planner().Plan(edge));
 
+        Assert.Equal(UninstallKind.EdgeUnlocked, plan.Kind);
+        Assert.Equal("--uninstall --msedge --channel=stable --system-level --verbose-logging --force-uninstall", plan.Arguments);
+        Assert.Contains("Ireland", plan.Warning);
         Assert.Contains("WebView2", plan.Warning);
         Assert.NotNull(Planner().Plan(edge with { Name = "Microsoft Edge WebView2 Runtime" }).NotPossibleReason);
         Assert.NotNull(Planner().Plan(edge with { Name = "Microsoft Edge Update" }).NotPossibleReason);
@@ -379,7 +396,7 @@ public class UninstallQueueTests
     }
 
     [Fact]
-    public async Task ExplainsEdgeRefusingOutsideTheEea()
+    public async Task ExplainsEdgeStillRefusing()
     {
         var (queue, executor, checker, _, _) = Setup();
         executor.ExitCodes["Microsoft Edge"] = 93;
@@ -389,8 +406,8 @@ public class UninstallQueueTests
 
         var results = await queue.RunAsync([Plan("Microsoft Edge"), Plan("Other")], null, CancellationToken.None);
 
-        Assert.Contains("European Economic Area", results[0].Message);
-        Assert.DoesNotContain("European", results[1].Message);
+        Assert.Contains("still refused (code 93)", results[0].Message);
+        Assert.DoesNotContain("code 93", results[1].Message);
     }
 
     [Fact]
