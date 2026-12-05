@@ -181,6 +181,26 @@ public sealed partial class AppsPage : Page
                 TextWrapping = TextWrapping.Wrap,
                 Text = plan.DisplayCommand,
             });
+            if (plan.EdgeTargets is { } edge)
+            {
+                item.Children.Add(new TextBlock
+                {
+                    Style = caption,
+                    Margin = new Thickness(0, 6, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = "If Edge's uninstaller refuses, Decluttr removes exactly these itself:",
+                });
+                item.Children.Add(new TextBlock
+                {
+                    Style = caption,
+                    Foreground = secondary,
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
+                    IsTextSelectionEnabled = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = string.Join("\n", edge.Describe()),
+                });
+            }
+
             panel.Children.Add(item);
         }
 

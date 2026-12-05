@@ -470,7 +470,7 @@ public sealed partial class AppsViewModel : ObservableObject
         var dropped = new List<string>();
         foreach (AppItemViewModel vm in SelectedItems())
         {
-            vm.Uninstall = _planner.Plan(vm.Item);
+            vm.Uninstall = _planner.Plan(vm.Item, forConfirmation: true);
             if (vm.Uninstall.Plan is { } plan)
             {
                 rows.Add(new QueueRowViewModel(plan, vm.Icon));

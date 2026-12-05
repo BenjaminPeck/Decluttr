@@ -49,6 +49,12 @@ public sealed record UninstallPlan
     /// <summary>Something to know before removing it, shown in the confirmation. Null when there's nothing.</summary>
     public string? Warning { get; init; }
 
+    /// <summary>
+    /// For <see cref="UninstallKind.EdgeUnlocked"/>: what Decluttr removes itself if Edge's uninstaller
+    /// refuses. Shown in full in the confirmation; nothing else is touched.
+    /// </summary>
+    public EdgeRemovalTargets? EdgeTargets { get; init; }
+
     /// <summary>What will run, as shown in the confirmation.</summary>
     public string DisplayCommand => Kind == UninstallKind.StorePackage
         ? "Remove package " + PackageFullName + " for every account"
@@ -74,16 +80,22 @@ public sealed partial class UninstallPlanner
     private readonly ScanEnvironment _environment;
     private readonly ProtectionService _protection;
     private readonly string _system32;
+    private readonly EdgeDirectRemoval? _edgeRemoval;
 
-    public UninstallPlanner(IFileSystem fileSystem, ScanEnvironment environment, ProtectionService protection)
+    public UninstallPlanner(IFileSystem fileSystem, ScanEnvironment environment, ProtectionService protection, EdgeDirectRemoval? edgeRemoval = null)
     {
         _fileSystem = fileSystem;
         _environment = environment;
         _protection = protection;
+        _edgeRemoval = edgeRemoval;
         _system32 = Path.Combine(environment.WindowsDirectory, "System32");
     }
 
-    public PlanResult Plan(InstalledItem item)
+    /// <param name="forConfirmation">
+    /// True when the user is about to confirm: Edge's plan then also lists what the direct removal
+    /// would touch, which reads the disk and registry, so it isn't done for every scan.
+    /// </param>
+    public PlanResult Plan(InstalledItem item, bool forConfirmation = false)
     {
         if (_protection.Check(item) is { } protection)
         {
@@ -92,6 +104,7 @@ public sealed partial class UninstallPlanner
 
         return item.Source switch
         {
+            InstallSource.Win32 when forConfirmation => WithEdgeTargets(WithWarning(PlanWin32(item))),
             InstallSource.Win32 => WithWarning(PlanWin32(item)),
             InstallSource.Store => PlanStore(item),
             InstallSource.Path => PlanResult.No("A loose program has no uninstaller. Right-click it and choose Remove… to review and delete its file."),
@@ -122,11 +135,13 @@ public sealed partial class UninstallPlanner
                 Kind = UninstallKind.EdgeUnlocked,
                 Arguments = args,
                 IsQuiet = true,
-                Description = "Runs Edge's own uninstaller with Windows' region set to Ireland until it finishes, then puts your regions back",
+                Description = "Runs Edge's own uninstaller with your region set to Ireland, then puts it back. If Edge still refuses, Decluttr removes it directly",
                 Warning = "Microsoft only lets Edge be uninstalled in the EEA. While its uninstaller runs (a few seconds), Decluttr sets your region (and this PC's "
-                    + "device region, if Windows allows it) to Ireland and turns on Edge's AllowUninstall switch, then puts them all back, even if something fails. If Edge is removed, Decluttr also sets "
-                    + "Microsoft's policy that stops Windows Update reinstalling it. Some Windows links (Help, Widgets) will open in your default browser "
-                    + "or stop working. The WebView2 runtime other apps use is kept.",
+                    + "device region, if Windows allows it) to Ireland and turns on Edge's AllowUninstall switch, then puts them all back, even if something fails. "
+                    + "If Edge's uninstaller still refuses, Decluttr closes Edge and removes the items listed below itself, backing up each registry key to a .reg file first; "
+                    + "files in use are deleted at the next restart. Once Edge is gone, Decluttr sets Microsoft's policies that stop Edge Update and Windows Update reinstalling it. "
+                    + "Some Windows links (Help, Widgets) will open in your default browser or stop working. If Edge is your default browser, choose another in Settings › Default apps. "
+                    + "WebView2, Edge Update and your Edge profile are kept.",
             });
         }
 
@@ -134,6 +149,24 @@ public sealed partial class UninstallPlanner
             ? "This app asked Windows to hide its Uninstall button. Decluttr uses its own uninstaller anyway, which may refuse."
             : null;
         return warning is null ? result : PlanResult.Ok(plan with { Warning = warning });
+    }
+
+    /// <summary>Works out, before anything runs, exactly what the direct Edge removal would touch.</summary>
+    private PlanResult WithEdgeTargets(PlanResult result)
+    {
+        if (result.Plan is not { Kind: UninstallKind.EdgeUnlocked } plan || _edgeRemoval is null)
+        {
+            return result;
+        }
+
+        try
+        {
+            return PlanResult.Ok(plan with { EdgeTargets = _edgeRemoval.Inspect() });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return result; // Only Edge's own uninstaller is tried then.
+        }
     }
 
     private static bool IsEdge(InstalledItem item) =>

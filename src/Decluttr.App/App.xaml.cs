@@ -78,8 +78,11 @@ public partial class App : Application
         Scanners scanners = CreateScanners(fs, env);
 
         var storePackages = new StorePackageRemover();
+        var registryEditor = new WindowsRegistryEditor(env.WindowsDirectory);
+        var edgeDirect = new EdgeDirectRemoval(
+            fs, registryEditor, new WindowsEdgeSystem(env.WindowsDirectory), new ShellShortcutReader(), env, Log, Paths.BackupsDirectory);
         var queue = new UninstallQueue(
-            new UninstallExecutor(storePackages, EdgeUnlock),
+            new UninstallExecutor(storePackages, EdgeUnlock, edgeDirect),
             new ScannerInstallChecker(scanners.BySource),
             Protection,
             Log);
@@ -88,7 +91,7 @@ public partial class App : Application
         var guard = new LeftoverGuard(env);
         var leftovers = new LeftoverReviewViewModel(
             new LeftoverFinder(fs, registry, new ShellShortcutReader(), env, guard),
-            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory, store: storePackages),
+            new LeftoverRemover(fs, registryEditor, guard, Log, Paths.BackupsDirectory, store: storePackages),
             History);
 
         return new AppsViewModel(
@@ -96,7 +99,7 @@ public partial class App : Application
             new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
             CreateSizeService(),
             Protection,
-            new UninstallPlanner(fs, env, Protection),
+            new UninstallPlanner(fs, env, Protection, edgeDirect),
             new QueueViewModel(queue),
             leftovers,
             History);

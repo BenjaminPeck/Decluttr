@@ -119,18 +119,24 @@ public sealed class EdgeUnlock
 
         if (exitCode == 0)
         {
-            try
-            {
-                _settings.BlockReinstall();
-                _log.Write("edge", "Set DoNotUpdateToEdgeWithChromium so Windows Update doesn't reinstall Edge.");
-            }
-            catch (Exception ex)
-            {
-                _log.Write("edge", "Couldn't set the policy that stops Windows Update reinstalling Edge: " + ex.Message);
-            }
+            BlockReinstall();
         }
 
         return exitCode;
+    }
+
+    /// <summary>Sets Microsoft's policies that stop Edge Update and Windows Update installing Edge again. Never throws.</summary>
+    public void BlockReinstall()
+    {
+        try
+        {
+            _settings.BlockReinstall();
+            _log.Write("edge", "Set the policies that stop Edge Update and Windows Update reinstalling Edge (DoNotUpdateToEdgeWithChromium, Install" + EdgeDirectRemoval.EdgeAppId + "=0).");
+        }
+        catch (Exception ex)
+        {
+            _log.Write("edge", "Couldn't set the policies that stop Edge being reinstalled: " + ex.Message);
+        }
     }
 
     /// <summary>Puts back settings left changed by a run that didn't finish. Safe to call any time.</summary>
@@ -271,8 +277,14 @@ public sealed class WindowsEdgeSettings : IEdgeSettings
 
     public void BlockReinstall()
     {
-        using RegistryKey key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(PolicyKey);
-        key.SetValue("DoNotUpdateToEdgeWithChromium", 1, RegistryValueKind.DWord);
+        using (RegistryKey key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(PolicyKey))
+        {
+            key.SetValue("DoNotUpdateToEdgeWithChromium", 1, RegistryValueKind.DWord);
+        }
+
+        // Edge Update's documented per-app policy: 0 = don't install Edge Stable. WebView2 has its own id and is unaffected.
+        using RegistryKey policies = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\EdgeUpdate");
+        policies.SetValue("Install" + EdgeDirectRemoval.EdgeAppId, 0, RegistryValueKind.DWord);
     }
 
     private static (RegistryKey Root, string Path, string Name, RegistryValueKind Kind) Where(EdgeValue value)

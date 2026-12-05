@@ -199,13 +199,20 @@ public sealed class ScannerInstallChecker : IInstallChecker
 /// <summary>Runs plans for real: programs in a job object, Store packages through Windows' package manager.</summary>
 public sealed class UninstallExecutor : IUninstallExecutor
 {
+    private const int ErrorSuccessRebootRequired = 3010;
+
+    // Edge's setup.exe: uninstalling isn't allowed for this device's region.
+    private const int EdgeRefused = 93;
+
     private readonly IStorePackageRemoval _store;
     private readonly EdgeUnlock? _edge;
+    private readonly EdgeDirectRemoval? _edgeDirect;
 
-    public UninstallExecutor(IStorePackageRemoval store, EdgeUnlock? edge = null)
+    public UninstallExecutor(IStorePackageRemoval store, EdgeUnlock? edge = null, EdgeDirectRemoval? edgeDirect = null)
     {
         _store = store;
         _edge = edge;
+        _edgeDirect = edgeDirect;
     }
 
     public async Task<int> RunAsync(UninstallPlan plan)
@@ -223,8 +230,22 @@ public sealed class UninstallExecutor : IUninstallExecutor
                 throw new InvalidOperationException("Removing Edge isn't available here.");
             }
 
-            return await _edge.RunUnlockedAsync(
+            int code = await _edge.RunUnlockedAsync(
                 () => JobProcess.RunAndWaitForTreeAsync(plan.Program!, plan.Arguments, plan.IsQuiet)).ConfigureAwait(false);
+            if (code != EdgeRefused || plan.EdgeTargets is null || _edgeDirect is null)
+            {
+                return code;
+            }
+
+            // Edge's uninstaller refused: remove exactly what the confirmation listed.
+            EdgeRemovalResult removed = await _edgeDirect.RemoveAsync(plan.EdgeTargets).ConfigureAwait(false);
+            if (removed.Problems.Count > 0)
+            {
+                throw new InvalidOperationException("Edge's uninstaller refused, and removing it directly didn't fully work. " + string.Join(" ", removed.Problems));
+            }
+
+            _edge.BlockReinstall();
+            return removed.RestartNeeded ? ErrorSuccessRebootRequired : 0;
         }
 
         return await JobProcess.RunAndWaitForTreeAsync(plan.Program!, plan.Arguments, plan.IsQuiet).ConfigureAwait(false);
