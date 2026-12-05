@@ -64,6 +64,51 @@ public sealed record InstalledItem
 
     /// <summary>Registry details; set for <see cref="InstallSource.Win32"/> items.</summary>
     public Win32Registration? Win32 { get; init; }
+
+    /// <summary>Package details; set for <see cref="InstallSource.Store"/> items.</summary>
+    public StoreRegistration? Store { get; init; }
+
+    /// <summary>The package-manager package this item is, for winget, Scoop, Chocolatey, npm, pip and .NET tools.</summary>
+    public PackageRef? Package { get; init; }
+
+    /// <summary>
+    /// Package managers that also know this Win32 or Store app (e.g. a winget id), found by matching names.
+    /// Lets removal use the package manager when that's cleaner.
+    /// </summary>
+    public IReadOnlyList<PackageRef> AlsoManagedBy { get; init; } = [];
+
+    /// <summary>Full path of the file, for standalone executables found on PATH.</summary>
+    public string? ExecutablePath { get; init; }
+}
+
+/// <summary>A Microsoft Store / MSIX / AppX package.</summary>
+public sealed record StoreRegistration
+{
+    /// <summary>e.g. <c>Microsoft.WindowsCalculator_11.2405.2.0_x64__8wekyb3d8bbwe</c>.</summary>
+    public required string PackageFullName { get; init; }
+
+    /// <summary>e.g. <c>Microsoft.WindowsCalculator_8wekyb3d8bbwe</c>.</summary>
+    public required string PackageFamilyName { get; init; }
+
+    /// <summary>Provisioned: installed automatically for every new user account.</summary>
+    public bool IsProvisioned { get; init; }
+
+    /// <summary>False when the package is only provisioned and not installed for the current user.</summary>
+    public bool IsInstalledForUser { get; init; } = true;
+}
+
+/// <summary>A package as a package manager knows it, e.g. winget <c>Git.Git</c> or pip <c>requests</c>.</summary>
+public sealed record PackageRef
+{
+    public required InstallSource Manager { get; init; }
+
+    public required string PackageId { get; init; }
+
+    /// <summary>"user", "global" or "system", where the manager has more than one install scope.</summary>
+    public string? Scope { get; init; }
+
+    /// <summary>The program that manages it, e.g. the python.exe a pip package belongs to.</summary>
+    public string? ToolPath { get; init; }
 }
 
 /// <summary>Where a Win32 app is registered and how to uninstall it.</summary>
