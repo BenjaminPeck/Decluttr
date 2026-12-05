@@ -25,6 +25,9 @@ public sealed partial class AppsPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+
+        // The search can be set from elsewhere (e.g. a biggest app on Home), so show it.
+        SearchBox.Text = ViewModel.SearchText;
         await ViewModel.EnsureLoadedAsync();
     }
 
@@ -302,6 +305,12 @@ public sealed partial class AppsPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
         await dialog.ShowAsync();
+    }
+
+    private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        args.Handled = true;
     }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
