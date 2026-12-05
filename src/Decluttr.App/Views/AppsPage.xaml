@@ -18,6 +18,9 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+
+        <!-- Right-click menu for a row; its items are filled in when it opens. -->
+        <MenuFlyout x:Key="RowMenu" Opening="RowMenu_Opening" />
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}" RowSpacing="0">
@@ -147,7 +150,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:AppItemViewModel">
-                                <Grid MinHeight="52" ColumnSpacing="12">
+                                <Grid MinHeight="52" Background="Transparent" ColumnSpacing="12" ContextFlyout="{StaticResource RowMenu}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="{StaticResource IconColumnWidth}" />
                                         <ColumnDefinition Width="*" />
@@ -167,8 +170,28 @@
                                     </Grid>
 
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis"
-                                            TextWrapping="NoWrap" ToolTipService.ToolTip="{x:Bind Name}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Protected"
+                                                FontSize="13"
+                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                Glyph="&#xEA18;"
+                                                ToolTipService.ToolTip="{x:Bind ProtectionToolTip, Mode=OneWay}"
+                                                Visibility="{x:Bind IsProtected, Mode=OneWay}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap"
+                                                ToolTipService.ToolTip="{x:Bind Name}" />
+                                        </Grid>
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"

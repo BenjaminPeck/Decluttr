@@ -3,6 +3,7 @@ using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core;
 using Decluttr.Core.Processes;
+using Decluttr.Core.Protection;
 using Decluttr.Core.Registry;
 using Decluttr.Core.Scanning;
 using Decluttr.Core.Scanning.PackageManagers;
@@ -17,6 +18,7 @@ public partial class App : Application
 {
     private MainWindow? _window;
     private AppsViewModel? _appsViewModel;
+    private ProtectionService? _protection;
 
     public App()
     {
@@ -41,11 +43,16 @@ public partial class App : Application
 
     public ThemeService Theme { get; } = new();
 
+    /// <summary>Built-in protections and the user's protected list, shared by every page.</summary>
+    public ProtectionService Protection =>
+        _protection ??= new ProtectionService(new ProtectedList(new FileSystem(), Paths.ProtectedListFile));
+
     /// <summary>Shared by every visit to the Apps page, so the scan result survives navigation.</summary>
     public AppsViewModel AppsViewModel => _appsViewModel ??= new AppsViewModel(
         CreateInventory(),
         new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
-        CreateSizeService());
+        CreateSizeService(),
+        Protection);
 
     private SizeService CreateSizeService()
     {

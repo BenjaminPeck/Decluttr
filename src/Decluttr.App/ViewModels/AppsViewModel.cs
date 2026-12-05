@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Decluttr.App.Services;
 using Decluttr.Core.Models;
+using Decluttr.Core.Protection;
 using Decluttr.Core.Scanning;
 using Decluttr.Core.Sizing;
 
@@ -21,6 +22,7 @@ public sealed partial class AppsViewModel : ObservableObject
     private readonly InventoryService _inventory;
     private readonly IconCache _icons;
     private readonly SizeService _sizes;
+    private readonly ProtectionService _protection;
     private readonly HashSet<string> _measuring = new(StringComparer.Ordinal);
     private readonly HashSet<string> _sizeRequested = new(StringComparer.Ordinal);
     private List<AppItemViewModel> _all = [];
@@ -84,11 +86,15 @@ public sealed partial class AppsViewModel : ObservableObject
     [ObservableProperty]
     private string? _warningMessage;
 
-    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes)
+    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection)
     {
         _inventory = inventory;
         _icons = icons;
         _sizes = sizes;
+        _protection = protection;
+
+        // The list can also change from Settings; keep the shields in step. Changes come from the UI thread.
+        _protection.UserList.Changed += (_, _) => RefreshProtection();
         _selectedSource = _sourceOptions[0];
     }
 
@@ -212,6 +218,7 @@ public sealed partial class AppsViewModel : ObservableObject
                 added.Add(vm);
             }
 
+            vm.Protection = _protection.Check(vm.Item);
             next.Add(vm);
         }
 
@@ -301,6 +308,39 @@ public sealed partial class AppsViewModel : ObservableObject
         await Task.Delay(300); // Lets a burst of cached results arrive first.
         _resortQueued = false;
         ApplyQuery();
+    }
+
+    /// <summary>Protects the item, or removes the user's protection. Built-in protection can't be removed.</summary>
+    public void ToggleProtection(AppItemViewModel vm)
+    {
+        if (vm.Protection?.Kind == ProtectionKind.BuiltIn)
+        {
+            return;
+        }
+
+        try
+        {
+            if (vm.Protection is null)
+            {
+                _protection.UserList.Add(vm.Item);
+            }
+            else
+            {
+                _protection.UserList.Remove(vm.Item);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WarningMessage = "Decluttr couldn't save the protected list. " + ex.Message;
+        }
+    }
+
+    private void RefreshProtection()
+    {
+        foreach (AppItemViewModel vm in _all)
+        {
+            vm.Protection = _protection.Check(vm.Item);
+        }
     }
 
     private void ApplyQuery()

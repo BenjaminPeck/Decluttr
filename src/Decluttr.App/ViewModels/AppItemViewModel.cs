@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Decluttr.Core.Formatting;
 using Decluttr.Core.Models;
+using Decluttr.Core.Protection;
 using Decluttr.Core.Sizing;
 using Microsoft.UI.Xaml.Media;
 
@@ -13,6 +14,17 @@ public sealed partial class AppItemViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIcon))]
     private ImageSource? _icon;
+
+    /// <summary>Why this item can't be removed, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProtected), nameof(ProtectionToolTip))]
+    private ItemProtection? _protection;
+
+    public bool IsProtected => Protection is not null;
+
+    public string ProtectionToolTip => Protection is null
+        ? string.Empty
+        : "Protected: " + Protection.Reason + (Protection.Kind == ProtectionKind.User ? " Right-click to remove protection." : string.Empty);
 
     public AppItemViewModel(InstalledItem item)
     {

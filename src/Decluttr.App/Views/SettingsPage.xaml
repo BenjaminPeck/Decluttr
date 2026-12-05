@@ -3,7 +3,8 @@
     x:Class="Decluttr.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:vm="using:Decluttr.App.ViewModels">
 
     <ScrollViewer>
         <!--
@@ -42,6 +43,36 @@
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch IsOn="{x:Bind ViewModel.CreateRestorePoint, Mode=TwoWay}" />
                 </toolkit:SettingsCard>
+
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.ProtectionError, Mode=OneWay, Converter={StaticResource NotNull}}"
+                    Message="{x:Bind ViewModel.ProtectionError, Mode=OneWay}"
+                    Severity="Warning" />
+
+                <toolkit:SettingsExpander
+                    Description="{x:Bind ViewModel.ProtectedSummary, Mode=OneWay}"
+                    Header="Protected items"
+                    ItemsSource="{x:Bind ViewModel.ProtectedItems, Mode=OneWay}">
+                    <toolkit:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xEA18;" />
+                    </toolkit:SettingsExpander.HeaderIcon>
+                    <toolkit:SettingsExpander.ItemsHeader>
+                        <TextBlock
+                            Padding="58,12,16,12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="Some things are always protected and aren't listed here: Windows parts, hardware drivers, runtimes other apps need, the package managers themselves, and Decluttr."
+                            TextWrapping="Wrap" />
+                    </toolkit:SettingsExpander.ItemsHeader>
+                    <toolkit:SettingsExpander.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProtectedEntryViewModel">
+                            <toolkit:SettingsCard Description="{x:Bind Details}" Header="{x:Bind Name}">
+                                <Button Click="RemoveProtection_Click" Content="Remove protection" Tag="{x:Bind}" />
+                            </toolkit:SettingsCard>
+                        </DataTemplate>
+                    </toolkit:SettingsExpander.ItemTemplate>
+                </toolkit:SettingsExpander>
 
                 <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="History" />
                 <toolkit:SettingsCard

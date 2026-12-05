@@ -20,6 +20,14 @@ public sealed partial class SettingsPage : Page
         App.Current.MainWindow.NavigateTo("history");
     }
 
+    private void RemoveProtection_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is ProtectedEntryViewModel item)
+        {
+            ViewModel.RemoveProtection(item);
+        }
+    }
+
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         string folder = ViewModel.LogsFolder;
