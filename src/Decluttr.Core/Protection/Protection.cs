@@ -32,13 +32,14 @@ public sealed record ProtectedEntry
 }
 
 /// <summary>
-/// Items Decluttr never offers to remove, whatever the user's list says: Decluttr itself, things
-/// Windows marks as not removable, hardware drivers, runtimes other apps depend on, core Windows
-/// apps, and the package managers themselves.
+/// Items Decluttr never offers to remove, whatever the user's list says: Decluttr itself, hardware
+/// drivers, runtimes other apps depend on, core Windows apps, and the package managers themselves.
+/// An app's own "NoRemove" flag isn't one of these: it only hides the button in Settings, so those
+/// apps are removable with a warning (see <see cref="Uninstall.UninstallPlan.Warning"/>).
 /// </summary>
 public static partial class BuiltInProtections
 {
-    public const string WindowsSaysNoRemove = "Windows marks this as not removable.";
+    public const string EdgeUpdate = "Keeps the WebView2 runtime up to date, which other apps need.";
     public const string Driver = "Hardware driver. Removing it can stop a device from working.";
     public const string Runtime = "Shared runtime that other apps need to run.";
     public const string WindowsPart = "Part of Windows. Other things depend on it.";
@@ -108,14 +109,15 @@ public static partial class BuiltInProtections
             return null;
         }
 
-        if (item.Win32?.NoRemove == true)
-        {
-            return WindowsSaysNoRemove;
-        }
 
         if (RuntimeName().IsMatch(item.Name))
         {
             return Runtime;
+        }
+
+        if (EdgeUpdateName().IsMatch(item.Name))
+        {
+            return EdgeUpdate;
         }
 
         if (WindowsPartName().IsMatch(item.Name))
@@ -138,8 +140,11 @@ public static partial class BuiltInProtections
         RegexOptions.IgnoreCase)]
     private static partial Regex RuntimeName();
 
-    [GeneratedRegex(@"^Microsoft Edge$|^Microsoft Edge Update$|^Microsoft Update Health Tools|^Update for Windows", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Microsoft Update Health Tools|^Update for Windows", RegexOptions.IgnoreCase)]
     private static partial Regex WindowsPartName();
+
+    [GeneratedRegex(@"^Microsoft Edge Update$", RegexOptions.IgnoreCase)]
+    private static partial Regex EdgeUpdateName();
 
     [GeneratedRegex(@"\bdrivers?\b|\bchipset\b", RegexOptions.IgnoreCase)]
     private static partial Regex DriverName();

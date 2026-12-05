@@ -46,7 +46,7 @@ public class BuiltInProtectionsTests
     [InlineData("Microsoft Windows Desktop Runtime - 8.0.11 (x64)", BuiltInProtections.Runtime)]
     [InlineData("Microsoft ASP.NET Core 8.0.11 - Shared Framework (x64)", BuiltInProtections.Runtime)]
     [InlineData("Microsoft Edge WebView2 Runtime", BuiltInProtections.Runtime)]
-    [InlineData("Microsoft Edge", BuiltInProtections.WindowsPart)]
+    [InlineData("Microsoft Edge Update", BuiltInProtections.EdgeUpdate)]
     [InlineData("Microsoft Update Health Tools", BuiltInProtections.WindowsPart)]
     [InlineData("NVIDIA Graphics Driver 621.47", BuiltInProtections.Driver)]
     [InlineData("NVIDIA HD Audio Driver 1.4.6.6", BuiltInProtections.Driver)]
@@ -66,6 +66,7 @@ public class BuiltInProtectionsTests
     [Theory]
     [InlineData("Google Chrome")]
     [InlineData("Microsoft Edge Dev Tools Helper")]
+    [InlineData("Microsoft Edge")]
     [InlineData("Microsoft .NET SDK 8.0.428 (x64)")]
     [InlineData("Microsoft 365 Apps for enterprise - en-us")]
     [InlineData("NVIDIA PhysX System Software 9.26.0904")]
@@ -75,8 +76,8 @@ public class BuiltInProtectionsTests
     public void LeavesOrdinaryAppsAlone(string name) => Assert.Null(BuiltInProtections.Check(Win32(name)));
 
     [Fact]
-    public void RespectsWindowsNoRemoveFlag() =>
-        Assert.Equal(BuiltInProtections.WindowsSaysNoRemove, BuiltInProtections.Check(Win32("Some Tool", noRemove: true))?.Reason);
+    public void WindowsNoRemoveFlagDoesNotBlockRemoval() =>
+        Assert.Null(BuiltInProtections.Check(Win32("Microsoft 365 Apps for enterprise - en-us", noRemove: true)));
 
     [Theory]
     [InlineData("Microsoft.WindowsStore_8wekyb3d8bbwe")]

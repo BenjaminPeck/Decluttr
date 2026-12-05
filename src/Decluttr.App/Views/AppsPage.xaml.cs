@@ -162,6 +162,16 @@ public sealed partial class AppsPage : Page
                 Text = plan.Item.Name + (vm?.SizeBytes is long size ? $" · {vm.SizeText}" : string.Empty),
             });
             item.Children.Add(new TextBlock { Style = caption, Foreground = secondary, TextWrapping = TextWrapping.Wrap, Text = plan.Description });
+            if (plan.Warning is string warning)
+            {
+                item.Children.Add(new TextBlock
+                {
+                    Style = caption,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = warning,
+                });
+            }
             item.Children.Add(new TextBlock
             {
                 Style = caption,

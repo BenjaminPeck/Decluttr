@@ -40,6 +40,9 @@ public sealed record UninstallPlan
     /// <summary>For <see cref="UninstallKind.StorePackage"/>.</summary>
     public string? PackageFamilyName { get; init; }
 
+    /// <summary>Something to know before removing it, shown in the confirmation. Null when there's nothing.</summary>
+    public string? Warning { get; init; }
+
     /// <summary>What will run, as shown in the confirmation.</summary>
     public string DisplayCommand => Kind == UninstallKind.StorePackage
         ? "Remove package " + PackageFullName + " for every account"
@@ -83,11 +86,29 @@ public sealed partial class UninstallPlanner
 
         return item.Source switch
         {
-            InstallSource.Win32 => PlanWin32(item),
+            InstallSource.Win32 => WithWarning(PlanWin32(item)),
             InstallSource.Store => PlanStore(item),
             InstallSource.Path => PlanResult.No("A loose program has no uninstaller. Right-click it and choose Remove… to review and delete its file."),
             _ => PlanPackage(item),
         };
+    }
+
+    /// <summary>Apps Windows hides the Uninstall button for can still be removed, but say so first.</summary>
+    private static PlanResult WithWarning(PlanResult result)
+    {
+        if (result.Plan is not { } plan)
+        {
+            return result;
+        }
+
+        InstalledItem item = plan.Item;
+        string? warning = item.Name.Equals("Microsoft Edge", StringComparison.OrdinalIgnoreCase)
+            ? "Windows hides Edge's Uninstall button. Some Windows links (Help, Widgets) open in Edge and will use your default browser or stop working instead. "
+              + "The WebView2 runtime other apps use is kept. Outside the EU, Edge's own uninstaller may refuse; Decluttr then reports it as still installed."
+            : item.Win32?.NoRemove == true
+                ? "This app asked Windows to hide its Uninstall button. Decluttr uses its own uninstaller anyway, which may refuse."
+                : null;
+        return warning is null ? result : PlanResult.Ok(plan with { Warning = warning });
     }
 
     private PlanResult PlanWin32(InstalledItem item)

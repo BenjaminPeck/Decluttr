@@ -167,6 +167,30 @@ public class UninstallPlannerTests
     }
 
     [Fact]
+    public void AppsThatHideTheirUninstallButtonAreRemovableWithAWarning()
+    {
+        const string Code = "{6C961B14-8E36-4A2C-8DC8-5D4D0A3A1B45}";
+        InstalledItem plain = Win32("MsiExec.exe /I" + Code, msi: true, productCode: Code, name: "Office");
+        InstalledItem hidden = plain with { Win32 = plain.Win32! with { NoRemove = true } };
+
+        Assert.Null(Ok(Planner().Plan(plain)).Warning);
+        Assert.Contains("hide its Uninstall button", Ok(Planner().Plan(hidden)).Warning);
+    }
+
+    [Fact]
+    public void EdgeIsRemovableWithAWarningThatWebView2IsKept()
+    {
+        const string Code = "{6C961B14-8E36-4A2C-8DC8-5D4D0A3A1B45}";
+        InstalledItem edge = Win32("MsiExec.exe /I" + Code, msi: true, productCode: Code, name: "Microsoft Edge");
+
+        UninstallPlan plan = Ok(Planner().Plan(edge));
+
+        Assert.Contains("WebView2", plan.Warning);
+        Assert.NotNull(Planner().Plan(edge with { Name = "Microsoft Edge WebView2 Runtime" }).NotPossibleReason);
+        Assert.NotNull(Planner().Plan(edge with { Name = "Microsoft Edge Update" }).NotPossibleReason);
+    }
+
+    [Fact]
     public void PackageManagersGetTheirOwnUninstallCommands()
     {
         UninstallPlanner planner = Planner();
