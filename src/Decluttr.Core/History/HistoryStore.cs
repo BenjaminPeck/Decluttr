@@ -12,6 +12,7 @@ public enum HistoryKind
 {
     Uninstall,
     Leftovers,
+    Cleaner,
 }
 
 /// <summary>One thing in a run: an app uninstalled, or a leftover deleted.</summary>
@@ -95,6 +96,27 @@ public sealed record HistoryEntry
             Time = time,
             Kind = HistoryKind.Leftovers,
             Title = apps.Length == 1 ? $"Cleaned up leftovers of {apps[0]}" : $"Cleaned up leftovers of {apps.Length} apps",
+            RestorePoint = Describe(restorePoint),
+            Items = items,
+            FreedBytes = results.Sum(r => r.FreedBytes),
+        };
+    }
+
+    public static HistoryEntry FromCleaning(IReadOnlyList<Cleaner.CleanResult> results, RestorePointResult? restorePoint, DateTimeOffset time)
+    {
+        List<HistoryItem> items = results.Select(r => new HistoryItem
+        {
+            Name = r.Category.Name,
+            Outcome = r.Message,
+            Succeeded = r.State is not Cleaner.CleanState.Failed,
+            Bytes = r.FreedBytes > 0 ? r.FreedBytes : null,
+        }).ToList();
+
+        return new HistoryEntry
+        {
+            Time = time,
+            Kind = HistoryKind.Cleaner,
+            Title = results.Count == 1 ? $"Cleaned {results[0].Category.Name}" : $"Cleaned {results.Count} kinds of junk",
             RestorePoint = Describe(restorePoint),
             Items = items,
             FreedBytes = results.Sum(r => r.FreedBytes),
