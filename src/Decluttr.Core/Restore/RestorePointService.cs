@@ -93,7 +93,7 @@ public sealed class RestorePointService
         }
         catch (Exception ex)
         {
-            return new RestorePointResult(RestorePointOutcome.Failed, "Windows couldn't create a restore point. " + ex.Message, null);
+            return new RestorePointResult(RestorePointOutcome.Failed, "Windows couldn't create a restore point. " + Sentence(ex.Message), null);
         }
 
         IReadOnlyList<RestorePointInfo> after;
@@ -103,7 +103,7 @@ public sealed class RestorePointService
         }
         catch (Exception ex)
         {
-            return new RestorePointResult(RestorePointOutcome.Failed, "Decluttr couldn't check whether a restore point was made. " + ex.Message, null);
+            return new RestorePointResult(RestorePointOutcome.Failed, "Decluttr couldn't check whether a restore point was made. " + Sentence(ex.Message), null);
         }
 
         var known = before.Select(p => p.SequenceNumber).ToHashSet();
@@ -131,6 +131,13 @@ public sealed class RestorePointService
                 ? "Windows accepted the request but no restore point appeared."
                 : $"Windows couldn't create a restore point (code 0x{code:X8}).",
             null);
+    }
+
+    /// <summary>Trims an error message and makes sure it ends like a sentence.</summary>
+    private static string Sentence(string message)
+    {
+        string trimmed = message.Trim();
+        return trimmed.Length == 0 || ".!?".Contains(trimmed[^1]) ? trimmed : trimmed + ".";
     }
 
     private static string Time(RestorePointInfo point) =>

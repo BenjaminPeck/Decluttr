@@ -1,3 +1,4 @@
+using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core.Formatting;
 using Decluttr.Core.Leftovers;
@@ -125,7 +126,12 @@ public sealed partial class AppsPage : Page
             return;
         }
 
-        await ViewModel.UninstallAsync(rows);
+        string names = string.Join(", ", rows.Select(r => r.Name));
+        (bool proceed, Decluttr.Core.Restore.RestorePointResult? restorePoint) = await RestorePointGate.EnsureAsync(XamlRoot, "Decluttr: before uninstalling " + names);
+        if (proceed)
+        {
+            await ViewModel.UninstallAsync(rows, restorePoint);
+        }
     }
 
     private UIElement BuildConfirmContent(List<QueueRowViewModel> rows, List<string> dropped)
@@ -138,7 +144,9 @@ public sealed partial class AppsPage : Page
         {
             TextWrapping = TextWrapping.Wrap,
             Text = "Each uninstaller runs one at a time. Some open their own window and may ask you questions. "
-                + "Leftover files and settings aren't removed yet, and no restore point is created yet.",
+                + (App.Current.Settings.CreateRestorePointBeforeRemoval
+                    ? "A restore point is made first."
+                    : "Restore points are turned off in Settings, so none is made."),
         });
 
         var selected = ViewModel.SelectedItems().ToDictionary(v => v.Item.Id, StringComparer.Ordinal);
@@ -204,7 +212,10 @@ public sealed partial class AppsPage : Page
             TextWrapping = TextWrapping.Wrap,
             Text = "These are deleted permanently, not moved to the Recycle Bin. This can't be undone."
                 + (hasKeys ? " Registry keys are backed up to .reg files first." : string.Empty)
-                + " Links inside folders are left alone.",
+                + " Links inside folders are left alone."
+                + (App.Current.Settings.CreateRestorePointBeforeRemoval
+                    ? " A restore point is made first, but System Restore can't bring back files in AppData or your user folder."
+                    : string.Empty),
         });
 
         foreach (LeftoverRowViewModel row in ticked)
@@ -237,9 +248,16 @@ public sealed partial class AppsPage : Page
             DefaultButton = ContentDialogButton.Close,
         };
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
-            await ViewModel.Leftovers.DeleteTickedAsync();
+            return;
+        }
+
+        string apps = string.Join(", ", ticked.Select(r => r.Leftover.ItemName).Distinct(StringComparer.OrdinalIgnoreCase));
+        (bool proceed, Decluttr.Core.Restore.RestorePointResult? restorePoint) = await RestorePointGate.EnsureAsync(XamlRoot, "Decluttr: before deleting leftovers of " + apps);
+        if (proceed)
+        {
+            await ViewModel.Leftovers.DeleteTickedAsync(restorePoint);
         }
     }
 

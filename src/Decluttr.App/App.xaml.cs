@@ -2,12 +2,14 @@ using System.IO.Abstractions;
 using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core;
+using Decluttr.Core.History;
 using Decluttr.Core.Leftovers;
 using Decluttr.Core.Logging;
 using Decluttr.Core.Models;
 using Decluttr.Core.Processes;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Registry;
+using Decluttr.Core.Restore;
 using Decluttr.Core.Scanning;
 using Decluttr.Core.Scanning.PackageManagers;
 using Decluttr.Core.Scanning.Store;
@@ -24,6 +26,8 @@ public partial class App : Application
     private AppsViewModel? _appsViewModel;
     private ProtectionService? _protection;
     private ActionLog? _log;
+    private HistoryStore? _history;
+    private RestorePointService? _restorePoints;
 
     public App()
     {
@@ -58,6 +62,11 @@ public partial class App : Application
     /// <summary>Every action Decluttr takes is written here.</summary>
     public ActionLog Log => _log ??= new ActionLog(new FileSystem(), Paths.LogsDirectory);
 
+    /// <summary>What was removed and cleaned, shown on the History page.</summary>
+    public HistoryStore History => _history ??= new HistoryStore(new FileSystem(), Paths.HistoryFile);
+
+    public RestorePointService RestorePoints => _restorePoints ??= new RestorePointService(new WmiSystemRestore(), Log);
+
     private AppsViewModel CreateAppsViewModel()
     {
         var fs = new FileSystem();
@@ -74,7 +83,8 @@ public partial class App : Application
         var guard = new LeftoverGuard(env);
         var leftovers = new LeftoverReviewViewModel(
             new LeftoverFinder(fs, registry, new ShellShortcutReader(), env, guard),
-            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory));
+            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory),
+            History);
 
         return new AppsViewModel(
             new InventoryService(scanners.All, scanners.Path),
@@ -83,7 +93,8 @@ public partial class App : Application
             Protection,
             new UninstallPlanner(fs, env, Protection),
             new QueueViewModel(queue),
-            leftovers);
+            leftovers,
+            History);
     }
 
     private SizeService CreateSizeService()
@@ -135,6 +146,16 @@ public partial class App : Application
 
     public void UpdateSettings(AppSettings settings)
     {
+        if (settings.CreateRestorePointBeforeRemoval != Settings.CreateRestorePointBeforeRemoval)
+        {
+            Log.Write("settings", "Create a restore point before every removal: " + (settings.CreateRestorePointBeforeRemoval ? "on" : "off"));
+        }
+
+        if (settings.Theme != Settings.Theme)
+        {
+            Log.Write("settings", "Theme: " + settings.Theme);
+        }
+
         Settings = settings;
         SettingsStore.Save(settings);
     }

@@ -118,12 +118,12 @@ public class RestorePointServiceTests
     [Fact]
     public void An_exception_is_a_failure_not_a_crash()
     {
-        var restore = new FakeRestore { CreateThrows = new UnauthorizedAccessException("Access denied") };
+        var restore = new FakeRestore { CreateThrows = new UnauthorizedAccessException("Access denied ") };
 
         RestorePointResult result = Create(restore).Service.Create("Decluttr: test");
 
         Assert.Equal(RestorePointOutcome.Failed, result.Outcome);
-        Assert.Contains("Access denied", result.Message);
+        Assert.EndsWith("Access denied.", result.Message);
     }
 
     [Fact]

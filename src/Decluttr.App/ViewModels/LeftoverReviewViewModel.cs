@@ -2,8 +2,10 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Decluttr.Core.Formatting;
+using Decluttr.Core.History;
 using Decluttr.Core.Leftovers;
 using Decluttr.Core.Models;
+using Decluttr.Core.Restore;
 
 namespace Decluttr.App.ViewModels;
 
@@ -101,6 +103,7 @@ public sealed partial class LeftoverReviewViewModel : ObservableObject
 {
     private readonly LeftoverFinder _finder;
     private readonly LeftoverRemover _remover;
+    private readonly HistoryStore _history;
     private CancellationTokenSource? _search;
     private IReadOnlyList<InstalledItem> _installed = [];
 
@@ -126,8 +129,9 @@ public sealed partial class LeftoverReviewViewModel : ObservableObject
     [ObservableProperty]
     private string _summary = string.Empty;
 
-    public LeftoverReviewViewModel(LeftoverFinder finder, LeftoverRemover remover)
+    public LeftoverReviewViewModel(LeftoverFinder finder, LeftoverRemover remover, HistoryStore history)
     {
+        _history = history;
         _finder = finder;
         _remover = remover;
     }
@@ -203,7 +207,8 @@ public sealed partial class LeftoverReviewViewModel : ObservableObject
     public List<LeftoverRowViewModel> Ticked() => Rows.Where(r => r.IsSelected && r.CanSelect).ToList();
 
     /// <summary>Permanently deletes the ticked rows. Call only after the user has confirmed.</summary>
-    public async Task DeleteTickedAsync()
+    /// <param name="restorePoint">The restore point made beforehand, or null if they're turned off.</param>
+    public async Task DeleteTickedAsync(RestorePointResult? restorePoint)
     {
         List<LeftoverRowViewModel> ticked = Ticked();
         if (!IsReviewing || ticked.Count == 0)
@@ -233,9 +238,10 @@ public sealed partial class LeftoverReviewViewModel : ObservableObject
             long freed = results.Sum(r => r.FreedBytes);
             int problems = results.Count(r => r.State is RemovalState.Failed or RemovalState.PartlyDeleted or RemovalState.Kept);
             AnythingDeleted = results.Any(r => r.State is RemovalState.Deleted or RemovalState.PartlyDeleted);
+            bool saved = _history.Append(HistoryEntry.FromRemoval(results, restorePoint, DateTimeOffset.Now));
             Summary = $"Freed {ByteSize.Format(freed)}."
                 + (problems > 0 ? $" {problems} item(s) need a look." : string.Empty)
-                + " Details are in the log.";
+                + (saved ? " Details are in History and the log." : " Couldn't save this to History; details are in the log.");
         }
         catch (Exception ex)
         {

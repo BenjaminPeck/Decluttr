@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.Input;
 using Decluttr.App.Services;
 using Decluttr.Core.Models;
 using Decluttr.Core.Protection;
+using Decluttr.Core.Restore;
 using Decluttr.Core.Scanning;
 using Decluttr.Core.Formatting;
+using Decluttr.Core.History;
 using Decluttr.Core.Leftovers;
 using Decluttr.Core.Sizing;
 using Decluttr.Core.Uninstall;
@@ -27,6 +29,7 @@ public sealed partial class AppsViewModel : ObservableObject
     private readonly SizeService _sizes;
     private readonly ProtectionService _protection;
     private readonly UninstallPlanner _planner;
+    private readonly HistoryStore _history;
     private readonly HashSet<string> _measuring = new(StringComparer.Ordinal);
     private readonly HashSet<string> _sizeRequested = new(StringComparer.Ordinal);
     private List<AppItemViewModel> _all = [];
@@ -109,13 +112,14 @@ public sealed partial class AppsViewModel : ObservableObject
         }
     }
 
-    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection, UninstallPlanner planner, QueueViewModel queue, LeftoverReviewViewModel leftovers)
+    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection, UninstallPlanner planner, QueueViewModel queue, LeftoverReviewViewModel leftovers, HistoryStore history)
     {
         _inventory = inventory;
         _icons = icons;
         _sizes = sizes;
         _protection = protection;
         _planner = planner;
+        _history = history;
         Queue = queue;
         Leftovers = leftovers;
         Leftovers.Closed += async (_, deleted) =>
@@ -403,10 +407,12 @@ public sealed partial class AppsViewModel : ObservableObject
             if (vm.Protection is null)
             {
                 _protection.UserList.Add(vm.Item);
+                App.Current.Log.Write("protection", $"Protected: {vm.Item.Name} ({vm.Item.Id})");
             }
             else
             {
                 _protection.UserList.Remove(vm.Item);
+                App.Current.Log.Write("protection", $"Removed protection: {vm.Item.Name} ({vm.Item.Id})");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -521,12 +527,19 @@ public sealed partial class AppsViewModel : ObservableObject
     private List<InstalledItem> InstalledNow() => _all.Select(vm => vm.Item).ToList();
 
     /// <summary>Runs the confirmed rows, then scans again so the list shows what's really left.</summary>
-    public async Task UninstallAsync(List<QueueRowViewModel> rows)
+    /// <param name="restorePoint">The restore point made beforehand, or null if they're turned off.</param>
+    public async Task UninstallAsync(List<QueueRowViewModel> rows, RestorePointResult? restorePoint)
     {
+        // Sizes as measured before removal, for History (the rescan afterwards drops removed rows).
+        var sizes = rows.ToDictionary(r => r.Plan.Item.Id, r => _byId.TryGetValue(r.Plan.Item.Id, out AppItemViewModel? vm) ? vm.SizeBytes : null, StringComparer.Ordinal);
         ClearSelection();
         try
         {
-            await Queue.RunAsync(rows);
+            IReadOnlyList<QueueResult> results = await Queue.RunAsync(rows);
+            if (!_history.Append(HistoryEntry.FromQueue(results, id => sizes.GetValueOrDefault(id), restorePoint, DateTimeOffset.Now)))
+            {
+                WarningMessage = "Decluttr couldn't save this to History. The log has the details.";
+            }
         }
         catch (Exception ex)
         {

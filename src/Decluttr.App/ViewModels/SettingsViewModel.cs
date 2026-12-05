@@ -67,6 +67,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             _app.Protection.UserList.Remove(item.Entry.ItemId);
+            _app.Log.Write("protection", $"Removed protection: {item.Entry.Name} ({item.Entry.ItemId})");
             ProtectionError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

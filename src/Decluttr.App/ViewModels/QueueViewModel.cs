@@ -101,7 +101,7 @@ public sealed partial class QueueViewModel : ObservableObject
     public List<Decluttr.Core.Models.InstalledItem> RemovedItems() =>
         Rows.Where(r => r.State == QueueItemState.Removed).Select(r => r.Plan.Item).ToList();
 
-    public async Task RunAsync(IReadOnlyList<QueueRowViewModel> rows)
+    public async Task<IReadOnlyList<QueueResult>> RunAsync(IReadOnlyList<QueueRowViewModel> rows)
     {
         Rows.Clear();
         foreach (QueueRowViewModel row in rows)
@@ -130,7 +130,7 @@ public sealed partial class QueueViewModel : ObservableObject
 
         try
         {
-            await _queue.RunAsync(rows.Select(r => r.Plan).ToList(), progress, _stop.Token);
+            return await _queue.RunAsync(rows.Select(r => r.Plan).ToList(), progress, _stop.Token);
         }
         finally
         {
