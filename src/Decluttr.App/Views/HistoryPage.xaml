@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Decluttr.App.Views.HistoryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Decluttr.App.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Style="{StaticResource PageHeaderTextStyle}" Text="History" />
+        <TextBlock Grid.Row="1" Style="{StaticResource PageSubtitleTextStyle}" Text="A record of everything Decluttr has removed or cleaned." />
+
+        <controls:EmptyState
+            Grid.Row="2"
+            Glyph="&#xE81C;"
+            Title="No history yet"
+            Message="After you remove apps or clean storage, what was deleted and how much space it freed will show up here." />
+    </Grid>
+</Page>

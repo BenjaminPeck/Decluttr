@@ -8,6 +8,41 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!--
+                Shared styles live here, not in a separate merged dictionary: a merged dictionary
+                can't StaticResource keys from XamlControlsResources, which crashes at first lookup.
+            -->
+
+            <!-- Spacing used across every page. -->
+            <Thickness x:Key="PagePadding">36,28,36,36</Thickness>
+            <x:Double x:Key="PageMaxWidth">1200</x:Double>
+            <x:Double x:Key="SettingsCardSpacing">4</x:Double>
+
+            <!-- Large page title, e.g. "Apps". -->
+            <Style x:Key="PageHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+                <Setter Property="Margin" Value="0,0,0,4" />
+            </Style>
+
+            <!-- Subtle line under the page title. -->
+            <Style x:Key="PageSubtitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="Margin" Value="0,0,0,24" />
+            </Style>
+
+            <!-- Section heading inside a page, e.g. "Appearance". -->
+            <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="Margin" Value="1,24,0,8" />
+            </Style>
+
+            <!-- Rounded card on the Mica background. -->
+            <Style x:Key="CardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+                <Setter Property="Padding" Value="24" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

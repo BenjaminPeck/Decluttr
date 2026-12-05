@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Decluttr.App.Views.AppsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Decluttr.App.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Style="{StaticResource PageHeaderTextStyle}" Text="Apps" />
+        <TextBlock Grid.Row="1" Style="{StaticResource PageSubtitleTextStyle}" Text="Everything installed on this PC, with how much space it really uses." />
+
+        <controls:EmptyState
+            Grid.Row="2"
+            Glyph="&#xE71D;"
+            Title="No apps scanned yet"
+            Message="Desktop apps, Microsoft Store apps and command-line tools will be listed here." />
+    </Grid>
+</Page>
