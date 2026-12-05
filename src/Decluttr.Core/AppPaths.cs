@@ -22,6 +22,8 @@ public sealed class AppPaths
 
     public string SettingsFile => Path.Combine(DataRoot, "settings.json");
 
+    public string ProtectedListFile => Path.Combine(DataRoot, "protected.json");
+
     public string CacheDirectory => Path.Combine(DataRoot, "cache");
 
     public string SizeCacheFile => Path.Combine(CacheDirectory, "sizes.json");
