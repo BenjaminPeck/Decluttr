@@ -1,0 +1,13 @@
+# Normalise line endings in the repo; check out with the platform default.
+* text=auto
+
+*.cs     text diff=csharp
+*.xaml   text
+*.csproj text
+*.props  text
+*.sln    text eol=crlf
+*.iss    text eol=crlf
+*.ps1    text eol=crlf
+
+*.png binary
+*.ico binary
