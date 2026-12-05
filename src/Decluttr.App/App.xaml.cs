@@ -50,11 +50,12 @@ public partial class App : Application
         var fs = new FileSystem();
         var env = ScanEnvironment.FromCurrentProcess();
         var runner = new ProcessCommandRunner();
+        var registry = new WindowsRegistryReader();
 
         // Order matters only for merging: Win32 and Store first, so package-manager rows attach to them.
         return new InventoryService(
         [
-            new Win32AppScanner(new WindowsRegistryReader()),
+            new Win32AppScanner(registry, icons: new Win32IconResolver(fs, registry)),
             new StoreAppScanner(new WindowsStorePackageSource(), fs),
             new WingetScanner(runner, fs, env),
             new ChocolateyScanner(fs, env),

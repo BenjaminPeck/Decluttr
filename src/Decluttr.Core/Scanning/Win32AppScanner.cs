@@ -28,11 +28,14 @@ public sealed partial class Win32AppScanner : IAppScanner
 
     private readonly IRegistryReader _registry;
     private readonly Func<DateOnly> _today;
+    private readonly Win32IconResolver? _icons;
 
-    public Win32AppScanner(IRegistryReader registry, Func<DateOnly>? today = null)
+    /// <param name="icons">Finds icons for entries without a usable DisplayIcon; <c>null</c> uses DisplayIcon only.</param>
+    public Win32AppScanner(IRegistryReader registry, Func<DateOnly>? today = null, Win32IconResolver? icons = null)
     {
         _registry = registry;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Now));
+        _icons = icons;
     }
 
     public string Name => "Win32 registry";
@@ -103,6 +106,11 @@ public sealed partial class Win32AppScanner : IAppScanner
 
         string? productCode = ProductCodeKeyName().IsMatch(keyName) ? keyName.ToUpperInvariant() : null;
         (string? iconPath, int iconIndex) = ParseIconLocation(GetString(values, "DisplayIcon"));
+        string? installLocation = NormalizeFolder(GetString(values, "InstallLocation"));
+        if (_icons is not null)
+        {
+            (iconPath, iconIndex) = _icons.Resolve(name, iconPath, iconIndex, productCode, installLocation, uninstallString);
+        }
 
         return new InstalledItem
         {
@@ -112,7 +120,7 @@ public sealed partial class Win32AppScanner : IAppScanner
             Publisher = GetString(values, "Publisher"),
             Version = GetString(values, "DisplayVersion"),
             InstallDate = ParseInstallDate(GetString(values, "InstallDate"), _today()),
-            InstallLocation = NormalizeFolder(GetString(values, "InstallLocation")),
+            InstallLocation = installLocation,
             EstimatedSizeBytes = GetInt(values, "EstimatedSize") is int kb and > 0 ? kb * 1024L : null,
             IconPath = iconPath,
             IconIndex = iconIndex,
