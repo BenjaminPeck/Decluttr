@@ -19,8 +19,6 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- Right-click menu for a row; its items are filled in when it opens. -->
-        <MenuFlyout x:Key="RowMenu" Opening="RowMenu_Opening" />
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}" RowSpacing="0">
@@ -150,7 +148,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:AppItemViewModel">
-                                <Grid MinHeight="52" Background="Transparent" ColumnSpacing="12" ContextFlyout="{StaticResource RowMenu}">
+                                <Grid MinHeight="52" Background="Transparent" ColumnSpacing="12" ContextRequested="Row_ContextRequested">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="{StaticResource IconColumnWidth}" />
                                         <ColumnDefinition Width="*" />
