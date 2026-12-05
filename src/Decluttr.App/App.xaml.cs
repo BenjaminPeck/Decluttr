@@ -2,6 +2,8 @@ using System.IO.Abstractions;
 using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core;
+using Decluttr.Core.Logging;
+using Decluttr.Core.Models;
 using Decluttr.Core.Processes;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Registry;
@@ -10,6 +12,7 @@ using Decluttr.Core.Scanning.PackageManagers;
 using Decluttr.Core.Scanning.Store;
 using Decluttr.Core.Settings;
 using Decluttr.Core.Sizing;
+using Decluttr.Core.Uninstall;
 using Microsoft.UI.Xaml;
 
 namespace Decluttr.App;
@@ -19,6 +22,7 @@ public partial class App : Application
     private MainWindow? _window;
     private AppsViewModel? _appsViewModel;
     private ProtectionService? _protection;
+    private ActionLog? _log;
 
     public App()
     {
@@ -48,11 +52,31 @@ public partial class App : Application
         _protection ??= new ProtectionService(new ProtectedList(new FileSystem(), Paths.ProtectedListFile));
 
     /// <summary>Shared by every visit to the Apps page, so the scan result survives navigation.</summary>
-    public AppsViewModel AppsViewModel => _appsViewModel ??= new AppsViewModel(
-        CreateInventory(),
-        new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
-        CreateSizeService(),
-        Protection);
+    public AppsViewModel AppsViewModel => _appsViewModel ??= CreateAppsViewModel();
+
+    /// <summary>Every action Decluttr takes is written here.</summary>
+    public ActionLog Log => _log ??= new ActionLog(new FileSystem(), Paths.LogsDirectory);
+
+    private AppsViewModel CreateAppsViewModel()
+    {
+        var fs = new FileSystem();
+        var env = ScanEnvironment.FromCurrentProcess();
+        Scanners scanners = CreateScanners(fs, env);
+
+        var queue = new UninstallQueue(
+            new UninstallExecutor(),
+            new ScannerInstallChecker(scanners.BySource),
+            Protection,
+            Log);
+
+        return new AppsViewModel(
+            new InventoryService(scanners.All, scanners.Path),
+            new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
+            CreateSizeService(),
+            Protection,
+            new UninstallPlanner(fs, env, Protection),
+            new QueueViewModel(queue));
+    }
 
     private SizeService CreateSizeService()
     {
@@ -63,26 +87,40 @@ public partial class App : Application
             new SizeCache(fs, Paths.SizeCacheFile));
     }
 
-    private static InventoryService CreateInventory()
+    private sealed record Scanners(IReadOnlyList<IAppScanner> All, PathExecutableScanner Path, IReadOnlyDictionary<InstallSource, IAppScanner> BySource);
+
+    private static Scanners CreateScanners(IFileSystem fs, ScanEnvironment env)
     {
-        var fs = new FileSystem();
-        var env = ScanEnvironment.FromCurrentProcess();
         var runner = new ProcessCommandRunner();
         var registry = new WindowsRegistryReader();
 
+        // The same scanners check that an uninstalled item has really gone.
+        var bySource = new Dictionary<InstallSource, IAppScanner>
+        {
+            [InstallSource.Win32] = new Win32AppScanner(registry, icons: new Win32IconResolver(fs, registry)),
+            [InstallSource.Store] = new StoreAppScanner(new WindowsStorePackageSource(), fs),
+            [InstallSource.Winget] = new WingetScanner(runner, fs, env),
+            [InstallSource.Chocolatey] = new ChocolateyScanner(fs, env),
+            [InstallSource.Scoop] = new ScoopScanner(fs, env),
+            [InstallSource.Npm] = new NpmScanner(runner, fs, env),
+            [InstallSource.Pip] = new PipScanner(runner, fs, env),
+            [InstallSource.DotnetTool] = new DotnetToolScanner(runner, fs, env),
+        };
+
         // Order matters only for merging: Win32 and Store first, so package-manager rows attach to them.
-        return new InventoryService(
+        IAppScanner[] all =
         [
-            new Win32AppScanner(registry, icons: new Win32IconResolver(fs, registry)),
-            new StoreAppScanner(new WindowsStorePackageSource(), fs),
-            new WingetScanner(runner, fs, env),
-            new ChocolateyScanner(fs, env),
-            new ScoopScanner(fs, env),
-            new NpmScanner(runner, fs, env),
-            new PipScanner(runner, fs, env),
-            new DotnetToolScanner(runner, fs, env),
-        ],
-        new PathExecutableScanner(fs, env));
+            bySource[InstallSource.Win32],
+            bySource[InstallSource.Store],
+            bySource[InstallSource.Winget],
+            bySource[InstallSource.Chocolatey],
+            bySource[InstallSource.Scoop],
+            bySource[InstallSource.Npm],
+            bySource[InstallSource.Pip],
+            bySource[InstallSource.DotnetTool],
+        ];
+
+        return new Scanners(all, new PathExecutableScanner(fs, env), bySource);
     }
 
     public MainWindow MainWindow => _window ?? throw new InvalidOperationException("The main window has not been created yet.");

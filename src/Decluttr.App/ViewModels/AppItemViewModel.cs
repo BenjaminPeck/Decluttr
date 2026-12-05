@@ -4,6 +4,7 @@ using Decluttr.Core.Formatting;
 using Decluttr.Core.Models;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Sizing;
+using Decluttr.Core.Uninstall;
 using Microsoft.UI.Xaml.Media;
 
 namespace Decluttr.App.ViewModels;
@@ -25,6 +26,38 @@ public sealed partial class AppItemViewModel : ObservableObject
     public string ProtectionToolTip => Protection is null
         ? string.Empty
         : "Protected: " + Protection.Reason + (Protection.Kind == ProtectionKind.User ? " Right-click to remove protection." : string.Empty);
+
+    /// <summary>How it would be uninstalled, or why it can't be.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSelect), nameof(SelectToolTip))]
+    private PlanResult? _uninstall;
+
+    /// <summary>Ticked for uninstalling. Only possible when <see cref="CanSelect"/>.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public bool CanSelect => Uninstall?.Plan is not null;
+
+    public string SelectToolTip => Uninstall?.NotPossibleReason is string reason
+        ? "Can't uninstall: " + reason
+        : "Select to uninstall";
+
+    partial void OnUninstallChanged(PlanResult? value)
+    {
+        if (value?.Plan is null)
+        {
+            IsSelected = false;
+        }
+    }
+
+    partial void OnIsSelectedChanged(bool value)
+    {
+        // Belt and braces: the checkbox is disabled too.
+        if (value && !CanSelect)
+        {
+            IsSelected = false;
+        }
+    }
 
     public AppItemViewModel(InstalledItem item)
     {

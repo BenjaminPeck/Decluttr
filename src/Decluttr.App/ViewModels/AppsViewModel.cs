@@ -4,7 +4,9 @@ using Decluttr.App.Services;
 using Decluttr.Core.Models;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Scanning;
+using Decluttr.Core.Formatting;
 using Decluttr.Core.Sizing;
+using Decluttr.Core.Uninstall;
 
 namespace Decluttr.App.ViewModels;
 
@@ -23,6 +25,7 @@ public sealed partial class AppsViewModel : ObservableObject
     private readonly IconCache _icons;
     private readonly SizeService _sizes;
     private readonly ProtectionService _protection;
+    private readonly UninstallPlanner _planner;
     private readonly HashSet<string> _measuring = new(StringComparer.Ordinal);
     private readonly HashSet<string> _sizeRequested = new(StringComparer.Ordinal);
     private List<AppItemViewModel> _all = [];
@@ -32,12 +35,12 @@ public sealed partial class AppsViewModel : ObservableObject
     private bool _forceSizes;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError), nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowEmpty), nameof(ShowNoMatches), nameof(ShowError), nameof(IsBusy), nameof(CanRefresh))]
     private bool _isLoading;
 
     /// <summary>The list is showing, but some sources are still being scanned.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsBusy), nameof(ShowActivity), nameof(ActivityText))]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(IsBusy), nameof(CanRefresh), nameof(ShowActivity), nameof(ActivityText))]
     private bool _isScanningMore;
 
     /// <summary>Items queued or being measured.</summary>
@@ -86,12 +89,43 @@ public sealed partial class AppsViewModel : ObservableObject
     [ObservableProperty]
     private string? _warningMessage;
 
-    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection)
+    /// <summary>Items ticked for uninstalling.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowSelectionBar), nameof(SelectionText))]
+    private int _selectedCount;
+
+    public bool HasSelection => SelectedCount > 0;
+
+    public bool ShowSelectionBar => HasSelection && !Queue.IsVisible;
+
+    public string SelectionText
+    {
+        get
+        {
+            List<AppItemViewModel> selected = SelectedItems();
+            long known = selected.Sum(vm => vm.SizeBytes ?? 0);
+            return $"{selected.Count} selected" + (known > 0 ? $" · about {ByteSize.Format(known)}" : string.Empty);
+        }
+    }
+
+    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection, UninstallPlanner planner, QueueViewModel queue)
     {
         _inventory = inventory;
         _icons = icons;
         _sizes = sizes;
         _protection = protection;
+        _planner = planner;
+        Queue = queue;
+        Queue.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(QueueViewModel.IsVisible) or nameof(QueueViewModel.IsRunning))
+            {
+                OnPropertyChanged(nameof(ShowList));
+                OnPropertyChanged(nameof(ShowNoMatches));
+                OnPropertyChanged(nameof(CanRefresh));
+                OnPropertyChanged(nameof(ShowSelectionBar));
+            }
+        };
 
         // The list can also change from Settings; keep the shields in step. Changes come from the UI thread.
         _protection.UserList.Changed += (_, _) => RefreshProtection();
@@ -102,11 +136,16 @@ public sealed partial class AppsViewModel : ObservableObject
 
     public bool HasScanned { get; private set; }
 
-    public bool ShowList => !IsLoading && ErrorMessage is null && VisibleItems.Count > 0;
+    /// <summary>The uninstall progress panel, shown in place of the list while it's open.</summary>
+    public QueueViewModel Queue { get; }
+
+    public bool ShowList => !Queue.IsVisible && !IsLoading && ErrorMessage is null && VisibleItems.Count > 0;
+
+    public bool CanRefresh => !IsBusy && !Queue.IsRunning;
 
     public bool ShowEmpty => !IsLoading && !IsScanningMore && ErrorMessage is null && _all.Count == 0;
 
-    public bool ShowNoMatches => !IsLoading && ErrorMessage is null && _all.Count > 0 && VisibleItems.Count == 0;
+    public bool ShowNoMatches => !Queue.IsVisible && !IsLoading && ErrorMessage is null && _all.Count > 0 && VisibleItems.Count == 0;
 
     public bool ShowError => !IsLoading && ErrorMessage is not null;
 
@@ -121,7 +160,8 @@ public sealed partial class AppsViewModel : ObservableObject
     public string SortDirectionToolTip => SortDescending ? "Descending" : "Ascending";
 
     /// <summary>Scans once; later calls do nothing unless <paramref name="force"/> is set.</summary>
-    public async Task EnsureLoadedAsync(bool force = false)
+    /// <param name="remeasure">Measure sizes again rather than reusing recent ones. Defaults to <paramref name="force"/>.</param>
+    public async Task EnsureLoadedAsync(bool force = false, bool? remeasure = null)
     {
         if (IsLoading || IsScanningMore || (HasScanned && !force))
         {
@@ -137,7 +177,7 @@ public sealed partial class AppsViewModel : ObservableObject
         WarningMessage = null;
 
         // Re-measure everything on Refresh; on the first scan, recent cached sizes are reused.
-        _forceSizes = force && HasScanned;
+        _forceSizes = (remeasure ?? force) && HasScanned;
         _sizeRequested.Clear();
         _measuring.Clear();
         SizesRemaining = 0;
@@ -215,15 +255,25 @@ public sealed partial class AppsViewModel : ObservableObject
             else
             {
                 vm = new AppItemViewModel(item);
+                vm.PropertyChanged += Row_PropertyChanged;
                 added.Add(vm);
             }
 
             vm.Protection = _protection.Check(vm.Item);
+            vm.Uninstall = _planner.Plan(vm.Item);
             next.Add(vm);
+        }
+
+        var kept = next.ToHashSet();
+        foreach (AppItemViewModel gone in _all.Where(vm => !kept.Contains(vm)))
+        {
+            gone.PropertyChanged -= Row_PropertyChanged;
+            gone.IsSelected = false;
         }
 
         _all = next;
         _byId = next.ToDictionary(vm => vm.Item.Id, StringComparer.Ordinal);
+        UpdateSelection();
         WarningMessage = snapshot.Failures.Count > 0
             ? "Some items may be missing. " + string.Join(" ", snapshot.Failures.Select(f => $"{f.Scanner}: {f.Message}"))
             : null;
@@ -340,7 +390,79 @@ public sealed partial class AppsViewModel : ObservableObject
         foreach (AppItemViewModel vm in _all)
         {
             vm.Protection = _protection.Check(vm.Item);
+            vm.Uninstall = _planner.Plan(vm.Item); // Protecting an item unticks it.
         }
+    }
+
+    private void Row_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppItemViewModel.IsSelected))
+        {
+            UpdateSelection();
+        }
+        else if (e.PropertyName is nameof(AppItemViewModel.SizeBytes) && sender is AppItemViewModel { IsSelected: true })
+        {
+            OnPropertyChanged(nameof(SelectionText));
+        }
+    }
+
+    private void UpdateSelection()
+    {
+        SelectedCount = _all.Count(vm => vm.IsSelected);
+        OnPropertyChanged(nameof(SelectionText));
+    }
+
+    /// <summary>Ticked items, in list order.</summary>
+    public List<AppItemViewModel> SelectedItems() => _all.Where(vm => vm.IsSelected).ToList();
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        foreach (AppItemViewModel vm in _all)
+        {
+            vm.IsSelected = false;
+        }
+    }
+
+    /// <summary>
+    /// Plans each ticked item again (things may have changed since it was ticked) and returns what
+    /// can run, plus the names of any that no longer can.
+    /// </summary>
+    public (List<QueueRowViewModel> Rows, List<string> Dropped) PrepareUninstall()
+    {
+        var rows = new List<QueueRowViewModel>();
+        var dropped = new List<string>();
+        foreach (AppItemViewModel vm in SelectedItems())
+        {
+            vm.Uninstall = _planner.Plan(vm.Item);
+            if (vm.Uninstall.Plan is { } plan)
+            {
+                rows.Add(new QueueRowViewModel(plan, vm.Icon));
+            }
+            else
+            {
+                dropped.Add($"{vm.Name}: {vm.Uninstall.NotPossibleReason}");
+            }
+        }
+
+        return (rows, dropped);
+    }
+
+    /// <summary>Runs the confirmed rows, then scans again so the list shows what's really left.</summary>
+    public async Task UninstallAsync(List<QueueRowViewModel> rows)
+    {
+        ClearSelection();
+        try
+        {
+            await Queue.RunAsync(rows);
+        }
+        catch (Exception ex)
+        {
+            WarningMessage = "The uninstall queue stopped unexpectedly. " + ex.Message;
+        }
+
+        // Sizes of what's left haven't changed, so reuse them.
+        await EnsureLoadedAsync(force: true, remeasure: false);
     }
 
     private void ApplyQuery()

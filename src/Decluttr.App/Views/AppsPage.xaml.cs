@@ -1,5 +1,6 @@
 using Decluttr.App.ViewModels;
 using Decluttr.Core.Protection;
+using Decluttr.Core.Uninstall;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -72,6 +73,108 @@ public sealed partial class AppsPage : Page
         toggle.Click += (_, _) => ViewModel.ToggleProtection(item);
         menu.Items.Add(toggle);
         return menu;
+    }
+
+    /// <summary>
+    /// Shows exactly what will run for each ticked item and only starts if the user presses
+    /// Uninstall. Cancel is the default button, so Enter doesn't start anything.
+    /// </summary>
+    private async void UninstallSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Queue.IsRunning)
+        {
+            return;
+        }
+
+        (List<QueueRowViewModel> rows, List<string> dropped) = ViewModel.PrepareUninstall();
+        if (rows.Count == 0)
+        {
+            await ShowMessageAsync("Nothing to uninstall", dropped.Count > 0
+                ? "None of the selected items can be uninstalled now:\n" + string.Join("\n", dropped)
+                : "Select one or more apps first.");
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = rows.Count == 1 ? $"Uninstall {rows[0].Name}?" : $"Uninstall {rows.Count} items?",
+            Content = BuildConfirmContent(rows, dropped),
+            PrimaryButtonText = rows.Count == 1 ? "Uninstall" : $"Uninstall {rows.Count}",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        await ViewModel.UninstallAsync(rows);
+    }
+
+    private UIElement BuildConfirmContent(List<QueueRowViewModel> rows, List<string> dropped)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var caption = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+
+        panel.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Each uninstaller runs one at a time. Some open their own window and may ask you questions. "
+                + "Leftover files and settings aren't removed yet, and no restore point is created yet.",
+        });
+
+        var selected = ViewModel.SelectedItems().ToDictionary(v => v.Item.Id, StringComparer.Ordinal);
+        foreach (QueueRowViewModel row in rows)
+        {
+            UninstallPlan plan = row.Plan;
+            AppItemViewModel? vm = selected.GetValueOrDefault(plan.Item.Id);
+            var item = new StackPanel { Spacing = 2 };
+            item.Children.Add(new TextBlock
+            {
+                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                TextWrapping = TextWrapping.Wrap,
+                Text = plan.Item.Name + (vm?.SizeBytes is long size ? $" · {vm.SizeText}" : string.Empty),
+            });
+            item.Children.Add(new TextBlock { Style = caption, Foreground = secondary, TextWrapping = TextWrapping.Wrap, Text = plan.Description });
+            item.Children.Add(new TextBlock
+            {
+                Style = caption,
+                Foreground = secondary,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
+                IsTextSelectionEnabled = true,
+                TextWrapping = TextWrapping.Wrap,
+                Text = plan.DisplayCommand,
+            });
+            panel.Children.Add(item);
+        }
+
+        if (dropped.Count > 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
+                TextWrapping = TextWrapping.Wrap,
+                Text = "Left out, because they can't be uninstalled now:\n" + string.Join("\n", dropped),
+            });
+        }
+
+        return new ScrollViewer { Content = panel, MaxHeight = 420, Padding = new Thickness(0, 0, 16, 0) };
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        await dialog.ShowAsync();
     }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
