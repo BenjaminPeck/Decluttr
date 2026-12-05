@@ -3,22 +3,117 @@
     x:Class="Decluttr.App.Views.CleanerPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Decluttr.App.Controls">
+    xmlns:vm="using:Decluttr.App.ViewModels">
 
     <Grid Padding="{StaticResource PagePadding}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="{StaticResource PageMaxWidth}" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <TextBlock Style="{StaticResource PageHeaderTextStyle}" Text="Storage Cleaner" />
-        <TextBlock Grid.Row="1" Style="{StaticResource PageSubtitleTextStyle}" Text="Free up space from Downloads, the Recycle Bin, temp files and caches." />
+        <TextBlock Grid.Row="1" Style="{StaticResource PageSubtitleTextStyle}" Text="Temporary files, caches and other junk that's safe to delete. Nothing is deleted until you press Clean and confirm." />
 
-        <controls:EmptyState
-            Grid.Row="2"
-            Glyph="&#xEA99;"
-            Title="Nothing to clean yet"
-            Message="Pick what to clean and see its size first. Nothing is deleted until you confirm." />
+        <Grid Grid.Row="2" Margin="0,0,0,12" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsCleaning, Mode=OneWay}" />
+                <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" />
+                <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind ViewModel.CleaningText, Mode=OneWay}" />
+            </StackPanel>
+            <Button Grid.Column="1" Click="Rescan_Click" IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                    <TextBlock Text="Check again" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Click="Clean_Click" IsEnabled="{x:Bind ViewModel.CanClean, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="14" Glyph="&#xEA99;" />
+                    <TextBlock Text="Clean…" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <InfoBar
+            Grid.Row="3"
+            Margin="0,0,0,12"
+            IsClosable="True"
+            IsOpen="{x:Bind ViewModel.ResultText, Mode=OneWay, Converter={StaticResource NotNull}}"
+            Message="{x:Bind ViewModel.ResultText, Mode=OneWay}"
+            Severity="Success"
+            Title="Clean-up finished" />
+
+        <ScrollViewer Grid.Row="4">
+            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Categories, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="6" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CleanCategoryViewModel">
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <Expander.Header>
+                                <Grid Padding="0,8" ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox
+                                        MinWidth="0"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{x:Bind IsTicked, Mode=TwoWay}"
+                                        IsEnabled="{x:Bind CanTick, Mode=OneWay}" />
+                                    <FontIcon Grid.Column="1" VerticalAlignment="Center" FontSize="18" Glyph="{x:Bind Glyph}" />
+                                    <StackPanel Grid.Column="2" Spacing="1">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
+                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Description}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind DetailText, Mode=OneWay}" />
+                                        <TextBlock
+                                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind Result, Mode=OneWay}"
+                                            TextWrapping="Wrap"
+                                            Visibility="{x:Bind HasResult, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind SizeText, Mode=OneWay}" />
+                                </Grid>
+                            </Expander.Header>
+                            <StackPanel Spacing="8">
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="Folders:" />
+                                <TextBlock
+                                    FontFamily="Cascadia Mono, Consolas"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind FoldersText}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="Files that would be deleted:" Visibility="{x:Bind HasFiles, Mode=OneWay}" />
+                                <ScrollViewer MaxHeight="260" Visibility="{x:Bind HasFiles, Mode=OneWay}">
+                                    <TextBlock
+                                        FontFamily="Cascadia Mono, Consolas"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind FilesText, Mode=OneWay}"
+                                        TextWrapping="NoWrap" />
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Expander>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
     </Grid>
 </Page>

@@ -29,6 +29,7 @@ public partial class App : Application
     private HistoryStore? _history;
     private RestorePointService? _restorePoints;
     private EdgeUnlock? _edgeUnlock;
+    private Decluttr.Core.Cleaner.StorageCleaner? _cleaner;
 
     public App()
     {
@@ -68,6 +69,10 @@ public partial class App : Application
 
     /// <summary>Lets Edge's uninstaller run outside the EEA, and puts the settings back.</summary>
     public EdgeUnlock EdgeUnlock => _edgeUnlock ??= new EdgeUnlock(new WindowsEdgeSettings(), new FileSystem(), Paths.EdgeUnlockFile, Log);
+
+    /// <summary>Finds and cleans temp files, caches and the Recycle Bin.</summary>
+    public Decluttr.Core.Cleaner.StorageCleaner Cleaner => _cleaner ??= new Decluttr.Core.Cleaner.StorageCleaner(
+        new FileSystem(), ScanEnvironment.FromCurrentProcess(), new Decluttr.Core.Cleaner.WindowsProcessChecker(), new Decluttr.Core.Cleaner.WindowsRecycleBin(), Log);
 
     public RestorePointService RestorePoints => _restorePoints ??= new RestorePointService(new WmiSystemRestore(), Log);
 
