@@ -154,6 +154,19 @@ public sealed partial class AppsViewModel : ObservableObject
 
     public bool HasScanned { get; private set; }
 
+    /// <summary>Every scanned item, whatever the search and filter. Read-only; used by the dashboard.</summary>
+    public IReadOnlyList<AppItemViewModel> AllItems => _all;
+
+    /// <summary>Clears the filters and searches for one app, so it's the one shown on the Apps page.</summary>
+    public void Show(string id)
+    {
+        if (_byId.TryGetValue(id, out AppItemViewModel? vm))
+        {
+            SelectedSource = SourceOptions.FirstOrDefault();
+            SearchText = vm.Name;
+        }
+    }
+
     /// <summary>The uninstall progress panel, shown in place of the list while it's open.</summary>
     public QueueViewModel Queue { get; }
 
