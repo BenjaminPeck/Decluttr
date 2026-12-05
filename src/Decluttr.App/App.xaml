@@ -2,7 +2,8 @@
 <Application
     x:Class="Decluttr.App.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:Decluttr.App.Converters">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -13,6 +14,12 @@
                 Shared styles live here, not in a separate merged dictionary: a merged dictionary
                 can't StaticResource keys from XamlControlsResources, which crashes at first lookup.
             -->
+
+            <!-- Converters. -->
+            <converters:InvertBoolConverter x:Key="InvertBool" />
+            <converters:InvertVisibilityConverter x:Key="InvertVisibility" />
+            <converters:NotNullConverter x:Key="NotNull" />
+            <converters:ObjectPassthroughConverter x:Key="ObjectPassthrough" />
 
             <!-- Spacing used across every page. -->
             <Thickness x:Key="PagePadding">36,28,36,36</Thickness>
