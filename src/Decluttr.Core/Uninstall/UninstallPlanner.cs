@@ -123,8 +123,8 @@ public sealed partial class UninstallPlanner
                 Arguments = args,
                 IsQuiet = true,
                 Description = "Runs Edge's own uninstaller with Windows' region set to Ireland until it finishes, then puts your regions back",
-                Warning = "Microsoft only lets Edge be uninstalled in the EEA. While its uninstaller runs (a few seconds), Decluttr sets your region and this PC's "
-                    + "device region to Ireland and turns on Edge's AllowUninstall switch, then puts them all back, even if something fails. If Edge is removed, Decluttr also sets "
+                Warning = "Microsoft only lets Edge be uninstalled in the EEA. While its uninstaller runs (a few seconds), Decluttr sets your region (and this PC's "
+                    + "device region, if Windows allows it) to Ireland and turns on Edge's AllowUninstall switch, then puts them all back, even if something fails. If Edge is removed, Decluttr also sets "
                     + "Microsoft's policy that stops Windows Update reinstalling it. Some Windows links (Help, Widgets) will open in your default browser "
                     + "or stop working. The WebView2 runtime other apps use is kept.",
             });

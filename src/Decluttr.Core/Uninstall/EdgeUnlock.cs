@@ -98,10 +98,18 @@ public sealed class EdgeUnlock
         {
             foreach ((EdgeValue value, string data) in Unlocked)
             {
-                _settings.Set(value, data);
+                try
+                {
+                    _settings.Set(value, data);
+                }
+                catch (Exception ex) when (value == EdgeValue.DeviceRegion && ex is UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    // Windows guards this value beyond its permissions. Leave it alone and rely on the uninstall switch.
+                    _log.Write("edge", "Windows protects the device region, so it was left as it is: " + ex.Message);
+                }
             }
 
-            _log.Write("edge", "Region and device region set to Ireland and AllowUninstall turned on while Edge's uninstaller runs.");
+            _log.Write("edge", "Region set to Ireland (and the device region, where Windows allowed it) and AllowUninstall turned on while Edge's uninstaller runs.");
             exitCode = await uninstall().ConfigureAwait(false);
         }
         finally

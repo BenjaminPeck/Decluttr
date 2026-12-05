@@ -133,15 +133,33 @@ public class EdgeUnlockTests
     }
 
     [Fact]
+    public async Task Carries_on_when_Windows_protects_the_device_region()
+    {
+        var (unlock, settings, fs) = Create();
+        settings.FailWrites.Add(EdgeValue.DeviceRegion); // Windows guards it beyond its permissions.
+
+        int code = await unlock.RunUnlockedAsync(Uninstaller(settings, 0));
+
+        Assert.Equal(0, code);
+        Assert.Equal("242", settings.DuringRun[EdgeValue.DeviceRegion]);
+        Assert.Equal("1", settings.DuringRun[EdgeValue.AllowUninstall64]);
+        Assert.Null(settings.Values[EdgeValue.AllowUninstall64]);
+        Assert.Equal("GB", settings.Values[EdgeValue.UserRegionName]);
+        Assert.False(fs.File.Exists(StateFile));
+        Assert.Contains("Windows protects the device region", fs.File.ReadAllText(fs.Directory.GetFiles(@"C:\Logs").Single()));
+    }
+
+    [Fact]
     public async Task Restoring_skips_values_that_never_changed()
     {
         var (unlock, settings, _) = Create();
-        settings.FailWrites.Add(EdgeValue.DeviceRegion); // e.g. no admin rights.
+        settings.FailWrites.Add(EdgeValue.AllowUninstall64); // e.g. no admin rights.
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => unlock.RunUnlockedAsync(Uninstaller(settings, 0)));
 
-        Assert.DoesNotContain(EdgeValue.AllowUninstall64, settings.Writes);
+        Assert.DoesNotContain(EdgeValue.AllowUninstall32, settings.Writes);
         Assert.Equal("GB", settings.Values[EdgeValue.UserRegionName]);
+        Assert.Equal("242", settings.Values[EdgeValue.DeviceRegion]);
     }
 
     [Fact]
@@ -235,7 +253,7 @@ public class EdgeUnlockTests
         string log = fs.File.ReadAllText(fs.Directory.GetFiles(@"C:\Logs").Single());
         Assert.Contains("[edge] Saved UserRegionName=GB", log);
         Assert.Contains("DeviceRegion=242", log);
-        Assert.Contains("device region set to Ireland", log);
+        Assert.Contains("and the device region, where Windows allowed it", log);
         Assert.Contains("Restored UserRegionName=GB", log);
         Assert.Contains("DoNotUpdateToEdgeWithChromium", log);
     }
