@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Decluttr.App.Services;
 using Decluttr.App.ViewModels;
 using Decluttr.Core;
+using Decluttr.Core.Leftovers;
 using Decluttr.Core.Logging;
 using Decluttr.Core.Models;
 using Decluttr.Core.Processes;
@@ -69,13 +70,20 @@ public partial class App : Application
             Protection,
             Log);
 
+        var registry = new WindowsRegistryReader();
+        var guard = new LeftoverGuard(env);
+        var leftovers = new LeftoverReviewViewModel(
+            new LeftoverFinder(fs, registry, new ShellShortcutReader(), env, guard),
+            new LeftoverRemover(fs, new WindowsRegistryEditor(env.WindowsDirectory), guard, Log, Paths.BackupsDirectory));
+
         return new AppsViewModel(
             new InventoryService(scanners.All, scanners.Path),
             new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
             CreateSizeService(),
             Protection,
             new UninstallPlanner(fs, env, Protection),
-            new QueueViewModel(queue));
+            new QueueViewModel(queue),
+            leftovers);
     }
 
     private SizeService CreateSizeService()

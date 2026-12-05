@@ -82,7 +82,7 @@ public sealed partial class UninstallPlanner
         {
             InstallSource.Win32 => PlanWin32(item),
             InstallSource.Store => PlanStore(item),
-            InstallSource.Path => PlanResult.No("Loose programs are removed by deleting files, which needs the review screen (coming soon)."),
+            InstallSource.Path => PlanResult.No("A loose program has no uninstaller. Right-click it and choose Remove… to review and delete its file."),
             _ => PlanPackage(item),
         };
     }

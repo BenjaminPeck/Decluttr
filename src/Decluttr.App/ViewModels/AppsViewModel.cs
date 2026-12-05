@@ -5,6 +5,7 @@ using Decluttr.Core.Models;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Scanning;
 using Decluttr.Core.Formatting;
+using Decluttr.Core.Leftovers;
 using Decluttr.Core.Sizing;
 using Decluttr.Core.Uninstall;
 
@@ -96,7 +97,7 @@ public sealed partial class AppsViewModel : ObservableObject
 
     public bool HasSelection => SelectedCount > 0;
 
-    public bool ShowSelectionBar => HasSelection && !Queue.IsVisible;
+    public bool ShowSelectionBar => HasSelection && !IsPanelOpen;
 
     public string SelectionText
     {
@@ -108,7 +109,7 @@ public sealed partial class AppsViewModel : ObservableObject
         }
     }
 
-    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection, UninstallPlanner planner, QueueViewModel queue)
+    public AppsViewModel(InventoryService inventory, IconCache icons, SizeService sizes, ProtectionService protection, UninstallPlanner planner, QueueViewModel queue, LeftoverReviewViewModel leftovers)
     {
         _inventory = inventory;
         _icons = icons;
@@ -116,16 +117,29 @@ public sealed partial class AppsViewModel : ObservableObject
         _protection = protection;
         _planner = planner;
         Queue = queue;
+        Leftovers = leftovers;
+        Leftovers.Closed += async (_, deleted) =>
+        {
+            if (deleted)
+            {
+                await EnsureLoadedAsync(force: true, remeasure: false);
+            }
+        };
+        Leftovers.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(LeftoverReviewViewModel.IsVisible) or nameof(LeftoverReviewViewModel.IsDeleting))
+            {
+                OnPanelChanged();
+            }
+        };
         Queue.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(QueueViewModel.IsVisible) or nameof(QueueViewModel.IsRunning))
             {
-                OnPropertyChanged(nameof(ShowList));
-                OnPropertyChanged(nameof(ShowNoMatches));
-                OnPropertyChanged(nameof(CanRefresh));
-                OnPropertyChanged(nameof(ShowSelectionBar));
+                OnPanelChanged();
             }
         };
+
 
         // The list can also change from Settings; keep the shields in step. Changes come from the UI thread.
         _protection.UserList.Changed += (_, _) => RefreshProtection();
@@ -139,13 +153,29 @@ public sealed partial class AppsViewModel : ObservableObject
     /// <summary>The uninstall progress panel, shown in place of the list while it's open.</summary>
     public QueueViewModel Queue { get; }
 
-    public bool ShowList => !Queue.IsVisible && !IsLoading && ErrorMessage is null && VisibleItems.Count > 0;
+    /// <summary>Finds and deletes leftovers, shown in place of the list while it's open.</summary>
+    public LeftoverReviewViewModel Leftovers { get; }
 
-    public bool CanRefresh => !IsBusy && !Queue.IsRunning;
+    /// <summary>The queue or the leftovers review is showing in place of the list.</summary>
+    public bool IsPanelOpen => Queue.IsVisible || Leftovers.IsVisible;
 
-    public bool ShowEmpty => !IsLoading && !IsScanningMore && ErrorMessage is null && _all.Count == 0;
+    public bool ShowList => !IsPanelOpen && !IsLoading && ErrorMessage is null && VisibleItems.Count > 0;
 
-    public bool ShowNoMatches => !Queue.IsVisible && !IsLoading && ErrorMessage is null && _all.Count > 0 && VisibleItems.Count == 0;
+    public bool CanRefresh => !IsBusy && !Queue.IsRunning && !Leftovers.IsDeleting;
+
+    private void OnPanelChanged()
+    {
+        OnPropertyChanged(nameof(IsPanelOpen));
+        OnPropertyChanged(nameof(ShowList));
+        OnPropertyChanged(nameof(ShowNoMatches));
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(ShowSelectionBar));
+    }
+
+    public bool ShowEmpty => !IsPanelOpen && !IsLoading && !IsScanningMore && ErrorMessage is null && _all.Count == 0;
+
+    public bool ShowNoMatches => !IsPanelOpen && !IsLoading && ErrorMessage is null && _all.Count > 0 && VisibleItems.Count == 0;
 
     public bool ShowError => !IsLoading && ErrorMessage is not null;
 
@@ -447,6 +477,48 @@ public sealed partial class AppsViewModel : ObservableObject
 
         return (rows, dropped);
     }
+
+    /// <summary>Opens the review for what the finished queue removed.</summary>
+    public async Task ReviewLeftoversAfterQueueAsync()
+    {
+        List<InstalledItem> removed = Queue.RemovedItems();
+        if (removed.Count == 0 || Queue.IsRunning)
+        {
+            return;
+        }
+
+        Queue.CloseCommand.Execute(null);
+        await Leftovers.OpenAsync(removed.Select(i => new LeftoverTarget(i, LeftoverSearch.AfterUninstall)).ToList(), InstalledNow());
+    }
+
+    /// <summary>What the right-click menu can offer for leftovers, or null.</summary>
+    public LeftoverSearch? LeftoverSearchFor(AppItemViewModel vm)
+    {
+        if (vm.Protection is not null)
+        {
+            return null; // Protected means never removed, leftovers included.
+        }
+
+        if (vm.Item.Source == InstallSource.Path)
+        {
+            return LeftoverSearch.PathProgram;
+        }
+
+        return vm.Item.Source == InstallSource.Win32 && vm.MissingFolder is not null ? LeftoverSearch.OrphanedEntry : null;
+    }
+
+    /// <summary>Opens the review for one PATH program or orphaned entry.</summary>
+    public async Task ReviewLeftoversForAsync(AppItemViewModel vm)
+    {
+        if (IsPanelOpen || LeftoverSearchFor(vm) is not LeftoverSearch search)
+        {
+            return;
+        }
+
+        await Leftovers.OpenAsync([new LeftoverTarget(vm.Item, search)], InstalledNow());
+    }
+
+    private List<InstalledItem> InstalledNow() => _all.Select(vm => vm.Item).ToList();
 
     /// <summary>Runs the confirmed rows, then scans again so the list shows what's really left.</summary>
     public async Task UninstallAsync(List<QueueRowViewModel> rows)

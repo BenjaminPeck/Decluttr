@@ -1,4 +1,6 @@
 using Decluttr.App.ViewModels;
+using Decluttr.Core.Formatting;
+using Decluttr.Core.Leftovers;
 using Decluttr.Core.Protection;
 using Decluttr.Core.Uninstall;
 using Microsoft.UI.Xaml;
@@ -63,6 +65,19 @@ public sealed partial class AppsPage : Page
                 IsEnabled = false,
             });
             return menu;
+        }
+
+        if (ViewModel.LeftoverSearchFor(item) is LeftoverSearch search)
+        {
+            var clean = new MenuFlyoutItem
+            {
+                Text = search == LeftoverSearch.PathProgram ? "Remove…" : "Clean up leftovers…",
+                Icon = new FontIcon { Glyph = "\uE74D" },
+                IsEnabled = !ViewModel.IsPanelOpen,
+            };
+            clean.Click += async (_, _) => await ViewModel.ReviewLeftoversForAsync(item);
+            menu.Items.Add(clean);
+            menu.Items.Add(new MenuFlyoutSeparator());
         }
 
         var toggle = new MenuFlyoutItem
@@ -162,6 +177,70 @@ public sealed partial class AppsPage : Page
         }
 
         return new ScrollViewer { Content = panel, MaxHeight = 420, Padding = new Thickness(0, 0, 16, 0) };
+    }
+
+    private async void ReviewLeftovers_Click(object sender, RoutedEventArgs e) => await ViewModel.ReviewLeftoversAfterQueueAsync();
+
+    /// <summary>
+    /// Lists every ticked path and says plainly that deletion is permanent. Cancel is the default
+    /// button, so Enter deletes nothing.
+    /// </summary>
+    private async void DeleteLeftovers_Click(object sender, RoutedEventArgs e)
+    {
+        List<LeftoverRowViewModel> ticked = ViewModel.Leftovers.Ticked();
+        if (ticked.Count == 0 || !ViewModel.Leftovers.IsReviewing)
+        {
+            return;
+        }
+
+        long size = ticked.Sum(r => r.Leftover.SizeBytes ?? 0);
+        bool hasKeys = ticked.Any(r => r.Leftover.Registry is not null);
+        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var caption = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = "These are deleted permanently, not moved to the Recycle Bin. This can't be undone."
+                + (hasKeys ? " Registry keys are backed up to .reg files first." : string.Empty)
+                + " Links inside folders are left alone.",
+        });
+
+        foreach (LeftoverRowViewModel row in ticked)
+        {
+            var item = new StackPanel { Spacing = 1 };
+            item.Children.Add(new TextBlock
+            {
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
+                IsTextSelectionEnabled = true,
+                TextWrapping = TextWrapping.Wrap,
+                Text = row.Path,
+            });
+            item.Children.Add(new TextBlock
+            {
+                Style = caption,
+                Foreground = secondary,
+                TextWrapping = TextWrapping.Wrap,
+                Text = row.KindText + (row.SizeText.Length > 0 ? " · " + row.SizeText : string.Empty) + " · " + row.Details,
+            });
+            panel.Children.Add(item);
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"Permanently delete {ticked.Count} item{(ticked.Count == 1 ? string.Empty : "s")}" + (size > 0 ? $" ({ByteSize.Format(size)})?" : "?"),
+            Content = new ScrollViewer { Content = panel, MaxHeight = 420, Padding = new Thickness(0, 0, 16, 0) },
+            PrimaryButtonText = "Delete permanently",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            await ViewModel.Leftovers.DeleteTickedAsync();
+        }
     }
 
     private async Task ShowMessageAsync(string title, string message)

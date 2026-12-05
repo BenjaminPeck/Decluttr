@@ -39,7 +39,7 @@ public sealed partial class AppItemViewModel : ObservableObject
     public bool CanSelect => Uninstall?.Plan is not null;
 
     public string SelectToolTip => Uninstall?.NotPossibleReason is string reason
-        ? "Can't uninstall: " + reason
+        ? "Can't uninstall: " + reason + (MissingFolder is not null && !IsProtected ? " Right-click it to clean up what's left." : string.Empty)
         : "Select to uninstall";
 
     partial void OnUninstallChanged(PlanResult? value)
@@ -114,7 +114,7 @@ public sealed partial class AppItemViewModel : ObservableObject
 
     /// <summary>The install folder the registry names, when it no longer exists.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SizeText), nameof(SizeToolTip))]
+    [NotifyPropertyChangedFor(nameof(SizeText), nameof(SizeToolTip), nameof(SelectToolTip))]
     private string? _missingFolder;
 
     /// <summary>A measurement worth showing: something was found, or everything could be read.</summary>

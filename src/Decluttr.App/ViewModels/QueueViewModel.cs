@@ -93,6 +93,14 @@ public sealed partial class QueueViewModel : ObservableObject
 
     public bool IsFinished => !IsRunning;
 
+    /// <summary>The queue has finished and removed something, so there may be leftovers to review.</summary>
+    [ObservableProperty]
+    private bool _canReviewLeftovers;
+
+    /// <summary>Items the queue confirmed were removed.</summary>
+    public List<Decluttr.Core.Models.InstalledItem> RemovedItems() =>
+        Rows.Where(r => r.State == QueueItemState.Removed).Select(r => r.Plan.Item).ToList();
+
     public async Task RunAsync(IReadOnlyList<QueueRowViewModel> rows)
     {
         Rows.Clear();
@@ -104,6 +112,7 @@ public sealed partial class QueueViewModel : ObservableObject
         var byId = rows.ToDictionary(r => r.Plan.Item.Id, StringComparer.Ordinal);
         _stop = new CancellationTokenSource();
         StopRequested = false;
+        CanReviewLeftovers = false;
         IsVisible = true;
         IsRunning = true;
         UpdateSummary();
@@ -126,6 +135,7 @@ public sealed partial class QueueViewModel : ObservableObject
         finally
         {
             IsRunning = false;
+            CanReviewLeftovers = Rows.Any(r => r.State == QueueItemState.Removed);
             UpdateSummary();
         }
     }
@@ -169,6 +179,6 @@ public sealed partial class QueueViewModel : ObservableObject
 
         Summary = $"{removed} of {Rows.Count} removed"
             + (problems > 0 ? $" · {problems} need attention" : string.Empty)
-            + ". Leftover files and settings aren't cleaned up yet. Details are in the log.";
+            + (removed > 0 ? ". Review leftovers to clear out what they left behind." : ".") + " Details are in the log.";
     }
 }
