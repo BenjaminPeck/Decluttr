@@ -8,6 +8,7 @@
     <RootNamespace>Decluttr.App</RootNamespace>
     <AssemblyName>Decluttr</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Decluttr.ico</ApplicationIcon>
 
     <!-- x64 only. -->
     <Platforms>x64</Platforms>
@@ -21,10 +22,19 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
+
+    <!-- MVVMTK0045: [ObservableProperty] on fields isn't AOT-friendly for WinRT. We don't publish AOT,
+         and partial properties need C# 13 (.NET 9 SDK). -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
   </ItemGroup>
 

@@ -1,19 +1,64 @@
+using System.IO.Abstractions;
+using Decluttr.App.Services;
+using Decluttr.Core;
+using Decluttr.Core.Settings;
 using Microsoft.UI.Xaml;
 
 namespace Decluttr.App;
 
 public partial class App : Application
 {
-    private Window? _window;
+    private MainWindow? _window;
 
     public App()
     {
+        Paths = AppPaths.Default;
+        UnhandledException += (_, e) => WriteCrashReport(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrashReport(e.ExceptionObject as Exception);
+
         InitializeComponent();
+
+        SettingsStore = new JsonSettingsStore(new FileSystem(), Paths.SettingsFile);
+        Settings = SettingsStore.Load();
+    }
+
+    public static new App Current => (App)Application.Current;
+
+    public AppPaths Paths { get; }
+
+    public ISettingsStore SettingsStore { get; }
+
+    /// <summary>The current settings. Replace via <see cref="UpdateSettings"/> so changes are saved.</summary>
+    public AppSettings Settings { get; private set; }
+
+    public ThemeService Theme { get; } = new();
+
+    public MainWindow MainWindow => _window ?? throw new InvalidOperationException("The main window has not been created yet.");
+
+    public void UpdateSettings(AppSettings settings)
+    {
+        Settings = settings;
+        SettingsStore.Save(settings);
+    }
+
+    private void WriteCrashReport(Exception? exception)
+    {
+        try
+        {
+            Directory.CreateDirectory(Paths.LogsDirectory);
+            string file = Path.Combine(Paths.LogsDirectory, $"crash-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+            File.WriteAllText(file, $"{DateTime.Now:O}{Environment.NewLine}{exception}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Nothing more we can do while crashing.
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _window = new MainWindow();
+        Theme.Attach(_window, Settings.Theme);
         _window.Activate();
     }
 }
