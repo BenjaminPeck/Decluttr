@@ -211,6 +211,12 @@ public sealed class WindowsEdgeSettings : IEdgeSettings
             return;
         }
 
+        // Nothing to put back (and no admin rights needed) when the value was never set.
+        if (GetAllowUninstall() is null)
+        {
+            return;
+        }
+
         using RegistryKey? existing = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(DevKey, writable: true);
         existing?.DeleteValue("AllowUninstall", throwOnMissingValue: false);
     }
