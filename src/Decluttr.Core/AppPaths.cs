@@ -1,0 +1,24 @@
+namespace Decluttr.Core;
+
+/// <summary>
+/// Locations where Decluttr keeps its own data. Everything lives under
+/// <c>%LocalAppData%\Decluttr</c>.
+/// </summary>
+public sealed class AppPaths
+{
+    public AppPaths(string dataRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
+        DataRoot = dataRoot;
+    }
+
+    /// <summary>The default location: <c>%LocalAppData%\Decluttr</c>.</summary>
+    public static AppPaths Default { get; } = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Decluttr"));
+
+    public string DataRoot { get; }
+
+    public string LogsDirectory => Path.Combine(DataRoot, "logs");
+
+    public string SettingsFile => Path.Combine(DataRoot, "settings.json");
+}
