@@ -7,7 +7,7 @@
     <Authors>Benjamin Peck</Authors>
     <Product>Decluttr</Product>
     <Copyright>Copyright (c) 2026 Benjamin Peck</Copyright>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <!-- Windows 10 2004 (19041) API surface; app targets 21H2+ at runtime. -->
     <DecluttrTargetFramework>net8.0-windows10.0.19041.0</DecluttrTargetFramework>
   </PropertyGroup>
