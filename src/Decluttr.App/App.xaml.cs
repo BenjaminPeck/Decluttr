@@ -1,6 +1,9 @@
 using System.IO.Abstractions;
 using Decluttr.App.Services;
+using Decluttr.App.ViewModels;
 using Decluttr.Core;
+using Decluttr.Core.Registry;
+using Decluttr.Core.Scanning;
 using Decluttr.Core.Settings;
 using Microsoft.UI.Xaml;
 
@@ -9,6 +12,7 @@ namespace Decluttr.App;
 public partial class App : Application
 {
     private MainWindow? _window;
+    private AppsViewModel? _appsViewModel;
 
     public App()
     {
@@ -32,6 +36,11 @@ public partial class App : Application
     public AppSettings Settings { get; private set; }
 
     public ThemeService Theme { get; } = new();
+
+    /// <summary>Shared by every visit to the Apps page, so the scan result survives navigation.</summary>
+    public AppsViewModel AppsViewModel => _appsViewModel ??= new AppsViewModel(
+        [new Win32AppScanner(new WindowsRegistryReader())],
+        new IconCache(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
 
     public MainWindow MainWindow => _window ?? throw new InvalidOperationException("The main window has not been created yet.");
 
