@@ -379,6 +379,21 @@ public class UninstallQueueTests
     }
 
     [Fact]
+    public async Task ExplainsEdgeRefusingOutsideTheEea()
+    {
+        var (queue, executor, checker, _, _) = Setup();
+        executor.ExitCodes["Microsoft Edge"] = 93;
+        executor.ExitCodes["Other"] = 93;
+        checker.StillThere.Add("Microsoft Edge");
+        checker.StillThere.Add("Other");
+
+        var results = await queue.RunAsync([Plan("Microsoft Edge"), Plan("Other")], null, CancellationToken.None);
+
+        Assert.Contains("European Economic Area", results[0].Message);
+        Assert.DoesNotContain("European", results[1].Message);
+    }
+
+    [Fact]
     public async Task ReportsProgressAndLogsEveryStep()
     {
         var (queue, _, _, _, fs) = Setup();

@@ -48,6 +48,9 @@ public sealed class UninstallQueue
     private const int ErrorInstallUserExit = 1602;
     private const int ErrorUnknownProduct = 1605;
 
+    // Edge's setup.exe: uninstalling isn't allowed for this Windows region.
+    private const int EdgeUninstallNotAllowed = 93;
+
     private readonly IUninstallExecutor _executor;
     private readonly IInstallChecker _checker;
     private readonly ProtectionService _protection;
@@ -132,8 +135,11 @@ public sealed class UninstallQueue
             return new QueueResult(item, QueueItemState.Removed, message, exitCode);
         }
 
+        bool isEdge = item.Name.Equals("Microsoft Edge", StringComparison.OrdinalIgnoreCase);
         string why = exitCode switch
         {
+            EdgeUninstallNotAllowed when isEdge =>
+                "Edge refused (code 93): Microsoft only allows uninstalling Edge when Windows' country or region is in the European Economic Area.",
             ErrorInstallUserExit => "The uninstaller was cancelled.",
             ErrorUnknownProduct => "Windows Installer doesn't recognise it any more, but it's still listed.",
             ErrorSuccessRebootRequired or ErrorSuccessRebootInitiated => "Restart Windows, then check again.",
