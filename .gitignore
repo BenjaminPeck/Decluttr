@@ -1,0 +1,81 @@
+## .NET / Visual Studio .gitignore for Decluttr
+
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+out/
+
+# Installer output
+installer/Output/
+*.exe
+*.msi
+*.msix
+*.appx
+*.appxbundle
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.VC.db
+*.VC.VC.opendb
+launchSettings.json
+
+# Rider / VS Code
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# NuGet
+*.nupkg
+*.snupkg
+**/packages/*
+!**/packages/build/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+
+# Test results
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.json
+coverage*.xml
+*.coverage
+*.coveragexml
+
+# WinUI / MSIX signing
+*.pfx
+*.cer
+AppPackages/
+BundleArtifacts/
+Package.StoreAssociation.xml
+
+# Secrets and local config
+*.env
+.env.*
+secrets.json
+appsettings.*.local.json
+
+# OS junk
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
